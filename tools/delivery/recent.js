@@ -54,8 +54,9 @@
     lastCheck = Date.now();
     try {
       const revision = await delivery.revision(key);
+      if (revision.meta && revision.meta.symbol !== symbol) throw Error('Instrument mismatch');
       if (revision.recent !== version) {
-        const next = await delivery.read(revision.recent);
+        const next = await delivery.update(key, revision, 'recent');
         if (next.symbol !== symbol) throw Error('Instrument mismatch');
         current = next;
         version = revision.recent;

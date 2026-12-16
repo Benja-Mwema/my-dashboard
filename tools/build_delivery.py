@@ -3,6 +3,7 @@ import hashlib
 import json
 import re
 import shutil
+import struct
 import subprocess
 from html import escape
 from pathlib import Path
@@ -22,6 +23,40 @@ def payload(directory, key, kind, data):
     path = f"{key}-{kind}-{hashlib.sha256(raw).hexdigest()[:24]}.json"
     (directory / path).write_bytes(raw)
     return path
+
+
+
+def candle_digest(rows):
+    # Match DataView.setFloat64 (big endian) in the browser, including decimal prices.
+    h = hashlib.sha256()
+    for row in rows:
+        if set(row) != {"time", "open", "high", "low", "close"}:
+            return None  # unknown schema always requires a fresh full payload
+        h.update(struct.pack(">5d", *(row[k] for k in ("time","open","high","low","close"))))
+    return h.hexdigest()
+
+
+def prepare_clients():
+    # Only transform the delivery copy. Leave analysis, replay and local engines intact.
+    clients = "audcad cadjpy cluster dax40 eurjpy eurusd fx-h1-pairs gbpjpy gbpusd index-candidates usdjpy ws30"
+    timer = r"setInterval\(\(\)=>\{if\(!document\.hidden[^;\n]*?\)(?:load|refreshFeatures)\(\);\},(?:15\*60\*1000|15\*60000|900000)\);"
+    for stem in clients.split():
+        path = OUTPUT / (stem + ".js")
+        js, count = re.subn(timer, "", path.read_text(encoding="utf8"))
+        if count != 1:
+            raise ValueError("Review snapshot refresh timer in " + stem)
+        js = re.sub(r"fetch\((evidence|name|\$\('dataset'\)\.value|'ws30-data\.json'|'ws30-intrabar\.json'),",
+                    r"window.AurumDelivery.snapshot(\1,", js)
+        js = js.replace("Snapshot refreshed every 15 minutes", "Research snapshot loaded on request")
+        js = js.replace("Published snapshot · refreshes every 15 minutes", "Published snapshot · reload to refresh")
+        path.write_text(js, encoding="utf8")
+    path = OUTPUT / "aurum-charts-v3.js"
+    js = path.read_text(encoding="utf8")
+    js = js.replace("browser checks every minute", "browser checks every 15 minutes")
+    old = "await AurumDelivery.read(filename)"
+    if js.count(old) != 1:
+        raise ValueError("Review current context loader")
+    path.write_text(js.replace(old, "await AurumDelivery.update(K, revision, 'context')"), encoding="utf8")
 
 
 def main():
@@ -46,6 +81,7 @@ def main():
     history.mkdir()
     for name in ("recent.js", "recent.css", "delivery.js"):
         shutil.copyfile(TEMPLATES / name, OUTPUT / name)
+    prepare_clients()
     context = json.loads((ROOT / "market-context.json").read_bytes())
     if context["version"] != "AURUM_MARKET_CONTEXT_1":
         raise ValueError("Unknown chart context format")
@@ -67,18 +103,31 @@ def main():
         revision = {"recent": payload(data_dir, key, "recent", recent),
                     "context": payload(data_dir, key, "context", source),
                     "observed": source.get("observed_at_utc")}
+        rows = source.get("completed", [])
+        revision.update(meta={k: v for k, v in source.items() if k != "completed"},
+                        tail=rows[-2:], count=len(rows), recentHash=candle_digest(rows[-96:]),
+                        contextHash=candle_digest(rows))
+        snapshots = {asset["snapshot"], *[p.name for p in ROOT.glob(key + "-*replay*.json") if p.name in files]}
+        if key == "gold":
+            snapshots.add("cluster-saved.json")
+        if key == "ws30":
+            snapshots.add("ws30-intrabar.json")
+        write_json(data_dir / f"{key}-history.json", {
+            name: hashlib.sha256((OUTPUT / name).read_bytes()).hexdigest()
+            for name in snapshots if name and (OUTPUT / name).is_file()})
         write_json(data_dir / f"{key}.json", revision)
         page = pages[symbol]
         original = (ROOT / page).read_text(encoding="utf-8")
         # A base URL keeps existing scripts, downloads and dataset links at their original paths.
-        original = re.sub(r"<head(\s[^>]*)?>", lambda m: m[0] + '<base href="../"><script src="delivery.js" defer></script>', original, count=1, flags=re.I)
+        original = re.sub(r"<head(\s[^>]*)?>", lambda m: m[0] + f'<base href="../"><script src="delivery.js?v=bw5" data-market="{key}" defer></script>', original, count=1, flags=re.I)
+        original = re.sub(r'src="([\w-]+\.js)(?:\?[^"]*)?"', r'src="\1?v=bw5"', original)
         (history / page).write_text(original, encoding="utf-8")
         options = "".join(f'<option value="{escape(pages[a["symbol"]])}" data-symbol="{escape(a["symbol"])}"'
                           + (" selected" if a == asset else "")
                           + f'>{escape(a["symbol"])}</option>' for a in assets)
         (OUTPUT / page).write_text(template.substitute(
             symbol=escape(symbol), key=escape(key), label=escape(asset["model_label"]),
-            history=escape("history/" + page), options=options), encoding="utf-8")
+            history=escape("history/" + page), options=options).replace('.js"', '.js?v=bw5"'), encoding="utf-8")
     print(f"Built {len(assets)} recent charts and full dashboards in dist")
 
 
