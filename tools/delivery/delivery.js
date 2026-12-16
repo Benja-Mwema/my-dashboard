@@ -1,5 +1,25 @@
 'use strict';
-const aurumRoot='https://raw.githubusercontent.com/Benja-Mwema/my-dashboard/main/';
+// Resolve once across tabs. Pin all reads in a refresh to the same immutable commit.
+const aurumRoot='https://raw.githubusercontent.com/Benja-Mwema/my-dashboard/';
+const refs=new Map();
+async function latestPublication(){
+  const lookup=async()=>{
+    const key='aurum-main-ref-v1';
+    let prior;
+    try {prior=JSON.parse(localStorage.getItem(key));} catch {}
+    if (prior && /^[0-9a-f]{40}$/.test(prior.sha) && Date.now()>=prior.at && Date.now()-prior.at<60000) return prior.sha;
+    try {
+      const res=await fetch('https://api.github.com/repos/Benja-Mwema/my-dashboard/git/ref/heads/main',
+        {cache:'no-store',signal:AbortSignal.timeout(8000)});
+      if (!res.ok) throw Error('Reference unavailable');
+      const sha=(await res.json()).object?.sha;
+      if (!/^[0-9a-f]{40}$/.test(sha)) throw Error('Invalid revision');
+      try{localStorage.setItem(key,JSON.stringify({sha,at:Date.now()}));}catch{}
+      return sha;
+    } catch {return 'main';}
+  };
+  return navigator.locks ? navigator.locks.request('aurum-live-ref',lookup) : lookup();
+}
 function feedWarning(message) {
   let bar=document.getElementById('feed-warning');
   if (!bar) {
@@ -9,10 +29,10 @@ function feedWarning(message) {
   }
   bar.textContent=message;bar.hidden=!message;
 }
-async function liveGet(path,tag,hash) {
+async function liveGet(path,tag,hash,ref) {
   if (!/^[a-z0-9_./-]+$/i.test(path)||path.includes('..')) throw Error('Invalid feed path');
   try {
-    const response=await fetch(aurumRoot+path+'?v='+tag,{cache:'no-store',signal:AbortSignal.timeout(20000)});
+    const response=await fetch(aurumRoot+ref+'/'+path+'?v='+tag,{cache:'no-store',signal:AbortSignal.timeout(20000)});
     if (!response.ok) throw Error('HTTP '+response.status);
     if (hash) {
       const h=await crypto.subtle.digest('SHA-256',await response.clone().arrayBuffer());
@@ -25,19 +45,21 @@ async function liveGet(path,tag,hash) {
 window.AurumDelivery = {
   interval: 15 * 60 * 1000,
   async revision(key) {
-    const response=await liveGet('live/'+key+'.json',Math.floor(Date.now()/60000));
+    const ref=await latestPublication();
+    const response=await liveGet('live/'+key+'.json',Math.floor(Date.now()/60000),null,ref);
     const r=await response.json();
-    if (!key.endsWith('-history')) {
+    if (key.endsWith('-history')) {refs.set(key,ref);} else {
+      refs.set(r.recent,ref);refs.set(r.context,ref);
       if (r.meta?.symbol!==(key==='gold'?'XAUUSD':key.toUpperCase())+'.pro') throw Error('Bad symbol');
       const age=Date.now()-Date.parse(r.observed);
-      feedWarning(!Number.isFinite(age)||age>1500000?'Stale publication. Check source time.':r.delay||'');
+      feedWarning(!Number.isFinite(age)||age>1500000?'Stale publication. Check source time.':r.delay||(ref==='main'?'Using cached branch. Verify observation time.':''));
     }
     return r;
   },
   async read(filename) {
     const m=/^([a-z0-9]+-(?:recent|context))-([a-f0-9]{24})\.json$/.exec(filename);
     if (!m) throw Error('Invalid chart name');
-    return (await liveGet('live/'+m[1]+'.json',m[2],m[2])).json();
+    return (await liveGet('live/'+m[1]+'.json',m[2],m[2],refs.get(filename))).json();
   }
 };
 
@@ -117,12 +139,12 @@ window.AurumDelivery = {
   api.snapshot = async (name, options) => {
     if (!market) return fetch(name,options);
     const expected = (await api.revision(market+'-history'))[name];
-    if (!expected) return liveGet(name,Math.floor(Date.now()/60000));
+    if (!expected) return liveGet(name,Math.floor(Date.now()/60000),null,refs.get(market+'-history'));
     const id = 'history/'+market+'/'+name;
     const hit = await cache(id);
     if (hit?.hash === expected && hit.bytes instanceof ArrayBuffer && await sha(hit.bytes) === expected)
       return new Response(hit.bytes,{headers:{'Content-Type':'application/json'}});
-    const response = await liveGet(name,expected,expected);
+    const response = await liveGet(name,expected,expected,refs.get(market+'-history'));
     if (response.ok) {
       const bytes = await response.clone().arrayBuffer();
       if (await sha(bytes) === expected) await cache(id,{hash:expected,bytes});
@@ -132,7 +154,7 @@ window.AurumDelivery = {
   if (market) {
     const notice = document.createElement('div');
     notice.style.cssText='background:#122634;color:#dfecf4;padding:8px 16px;font:14px system-ui;text-align:center';
-    notice.textContent='Research snapshot · Reload for new signals or replay data. Live chart checks every 15 minutes.';
+    notice.textContent='Research snapshot Â· Reload for new signals or replay data. Live chart checks every 15 minutes.';
     document.body.prepend(notice);
   }
 })();

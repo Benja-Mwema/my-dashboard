@@ -119,15 +119,15 @@ def main():
         page = pages[symbol]
         original = (ROOT / page).read_text(encoding="utf-8")
         # A base URL keeps existing scripts, downloads and dataset links at their original paths.
-        original = re.sub(r"<head(\s[^>]*)?>", lambda m: m[0] + f'<base href="../"><script src="delivery.js?v=live1" data-market="{key}" defer></script>', original, count=1, flags=re.I)
-        original = re.sub(r'src="([\w-]+\.js)(?:\?[^"]*)?"', r'src="\1?v=live1"', original)
+        original = re.sub(r"<head(\s[^>]*)?>", lambda m: m[0] + f'<base href="../"><script src="delivery.js?v=live2" data-market="{key}" defer></script>', original, count=1, flags=re.I)
+        original = re.sub(r'src="([\w-]+\.js)(?:\?[^"]*)?"', r'src="\1?v=live2"', original)
         (history / page).write_text(original, encoding="utf-8")
         options = "".join(f'<option value="{escape(pages[a["symbol"]])}" data-symbol="{escape(a["symbol"])}"'
                           + (" selected" if a == asset else "")
                           + f'>{escape(a["symbol"])}</option>' for a in assets)
         (OUTPUT / page).write_text(template.substitute(
             symbol=escape(symbol), key=escape(key), label=escape(asset["model_label"]),
-            history=escape("history/" + page), options=options).replace('.js"', '.js?v=live1"'), encoding="utf-8")
+            history=escape("history/" + page), options=options).replace('.js"', '.js?v=live2"'), encoding="utf-8")
     print(f"Built {len(assets)} recent charts and full dashboards in dist")
 
 
