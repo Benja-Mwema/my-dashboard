@@ -1,16 +1,43 @@
 'use strict';
-// Filenames carry the content hash. Only the small revision file needs revalidation.
+const aurumRoot='https://raw.githubusercontent.com/Benja-Mwema/my-dashboard/main/';
+function feedWarning(message) {
+  let bar=document.getElementById('feed-warning');
+  if (!bar) {
+    bar=document.createElement('div');bar.id='feed-warning';bar.role='alert';
+    bar.style.cssText='position:sticky;top:0;z-index:9999;background:#ffe3a1;color:#3c2900;padding:10px;text-align:center';
+    document.body.prepend(bar);
+  }
+  bar.textContent=message;bar.hidden=!message;
+}
+async function liveGet(path,tag,hash) {
+  if (!/^[a-z0-9_./-]+$/i.test(path)||path.includes('..')) throw Error('Invalid feed path');
+  try {
+    const response=await fetch(aurumRoot+path+'?v='+tag,{cache:'no-store',signal:AbortSignal.timeout(20000)});
+    if (!response.ok) throw Error('HTTP '+response.status);
+    if (hash) {
+      const h=await crypto.subtle.digest('SHA-256',await response.clone().arrayBuffer());
+      const actual=Array.from(new Uint8Array(h),n=>n.toString(16).padStart(2,'0')).join('');
+      if (!actual.startsWith(hash)) throw Error('Publication changed during read. Refresh again.');
+    }
+    return response;
+  } catch (e) {feedWarning('Data update failed. Check timestamps before using this chart.');throw e;}
+}
 window.AurumDelivery = {
   interval: 15 * 60 * 1000,
   async revision(key) {
-    const response = await fetch('delivery/' + key + '.json', {cache: 'no-cache'});
-    if (!response.ok) throw Error('Revision unavailable (' + response.status + ')');
-    return response.json();
+    const response=await liveGet('live/'+key+'.json',Math.floor(Date.now()/60000));
+    const r=await response.json();
+    if (!key.endsWith('-history')) {
+      if (r.meta?.symbol!==(key==='gold'?'XAUUSD':key.toUpperCase())+'.pro') throw Error('Bad symbol');
+      const age=Date.now()-Date.parse(r.observed);
+      feedWarning(!Number.isFinite(age)||age>1500000?'Stale publication. Check source time.':r.delay||'');
+    }
+    return r;
   },
   async read(filename) {
-    const response = await fetch('delivery/' + filename, {cache: 'force-cache'});
-    if (!response.ok) throw Error('Published data unavailable (' + response.status + ')');
-    return response.json();
+    const m=/^([a-z0-9]+-(?:recent|context))-([a-f0-9]{24})\.json$/.exec(filename);
+    if (!m) throw Error('Invalid chart name');
+    return (await liveGet('live/'+m[1]+'.json',m[2],m[2])).json();
   }
 };
 
@@ -88,15 +115,14 @@ window.AurumDelivery = {
   };
   // Only explicit history visits or manual refreshes use this path.
   api.snapshot = async (name, options) => {
-    if (!market || !crypto.subtle) return fetch(name, options);
-    let expected;
-    try { expected = (await api.revision(market+'-history'))[name]; } catch {}
-    if (!expected) return fetch(name,options);
+    if (!market) return fetch(name,options);
+    const expected = (await api.revision(market+'-history'))[name];
+    if (!expected) return liveGet(name,Math.floor(Date.now()/60000));
     const id = 'history/'+market+'/'+name;
     const hit = await cache(id);
     if (hit?.hash === expected && hit.bytes instanceof ArrayBuffer && await sha(hit.bytes) === expected)
       return new Response(hit.bytes,{headers:{'Content-Type':'application/json'}});
-    const response = await fetch(name,options);
+    const response = await liveGet(name,expected,expected);
     if (response.ok) {
       const bytes = await response.clone().arrayBuffer();
       if (await sha(bytes) === expected) await cache(id,{hash:expected,bytes});

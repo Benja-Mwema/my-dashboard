@@ -70,7 +70,7 @@ def main():
     # Publish only repository files. Local credentials and build output must stay outside dist.
     files = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).decode().split("\0")
     for name in filter(None, files):
-        if name.startswith(".") or name.startswith("tools/delivery/") or name == "tools/build_delivery.py":
+        if name.startswith("live/") or name.startswith(".") or name.startswith("tools/delivery/") or name == "tools/build_delivery.py":
             continue
         destination = OUTPUT / name
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -119,15 +119,15 @@ def main():
         page = pages[symbol]
         original = (ROOT / page).read_text(encoding="utf-8")
         # A base URL keeps existing scripts, downloads and dataset links at their original paths.
-        original = re.sub(r"<head(\s[^>]*)?>", lambda m: m[0] + f'<base href="../"><script src="delivery.js?v=bw5" data-market="{key}" defer></script>', original, count=1, flags=re.I)
-        original = re.sub(r'src="([\w-]+\.js)(?:\?[^"]*)?"', r'src="\1?v=bw5"', original)
+        original = re.sub(r"<head(\s[^>]*)?>", lambda m: m[0] + f'<base href="../"><script src="delivery.js?v=live1" data-market="{key}" defer></script>', original, count=1, flags=re.I)
+        original = re.sub(r'src="([\w-]+\.js)(?:\?[^"]*)?"', r'src="\1?v=live1"', original)
         (history / page).write_text(original, encoding="utf-8")
         options = "".join(f'<option value="{escape(pages[a["symbol"]])}" data-symbol="{escape(a["symbol"])}"'
                           + (" selected" if a == asset else "")
                           + f'>{escape(a["symbol"])}</option>' for a in assets)
         (OUTPUT / page).write_text(template.substitute(
             symbol=escape(symbol), key=escape(key), label=escape(asset["model_label"]),
-            history=escape("history/" + page), options=options).replace('.js"', '.js?v=bw5"'), encoding="utf-8")
+            history=escape("history/" + page), options=options).replace('.js"', '.js?v=live1"'), encoding="utf-8")
     print(f"Built {len(assets)} recent charts and full dashboards in dist")
 
 
