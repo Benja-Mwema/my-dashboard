@@ -88,7 +88,11 @@ def main():
     registry = json.loads((ROOT / "assets.json").read_bytes())
     assets = [a for a in registry["assets"] if a["status"] == "published"]
     pages = {a["symbol"]: a.get("module_page") or "index.html" for a in assets}
-    template = Template((TEMPLATES / "recent.html").read_text())
+    template = Template((TEMPLATES / "recent.html").read_text(encoding="utf8"))
+    client_registry = json.dumps({
+        ("gold" if a["symbol"] == registry["default_symbol"] else a["symbol"].split(".")[0].lower()):
+        [a["symbol"].split(".")[0], a["model_label"], pages[a["symbol"]]]
+        for a in assets},separators=(",",":")).replace("<",r"\u003c")
     for asset in assets:
         symbol = asset["symbol"]
         key = "gold" if symbol == registry["default_symbol"] else symbol.split(".")[0].lower()
@@ -122,12 +126,9 @@ def main():
         original = re.sub(r"<head(\s[^>]*)?>", lambda m: m[0] + f'<base href="../"><link rel="stylesheet" href="signals.css?v=sig1"><script src="signals.js?v=sig1" defer></script><script src="delivery.js?v=sig1" data-market="{key}" defer></script>', original, count=1, flags=re.I)
         original = re.sub(r'src="([\w-]+\.js)(?:\?[^"]*)?"', r'src="\1?v=sig1"', original)
         (history / page).write_text(original, encoding="utf-8")
-        options = "".join(f'<option value="{escape(pages[a["symbol"]])}" data-symbol="{escape(a["symbol"])}"'
-                          + (" selected" if a == asset else "")
-                          + f'>{escape(a["symbol"])}</option>' for a in assets)
         (OUTPUT / page).write_text(template.substitute(
             symbol=escape(symbol), key=escape(key), label=escape(asset["model_label"]),
-            history=escape("history/" + page), options=options).replace('.js"', '.js?v=sig1"'), encoding="utf-8")
+            history=escape("history/" + page), registry=client_registry).replace('.js"', '.js?v=sig1"'), encoding="utf-8")
     print(f"Built {len(assets)} recent charts and full dashboards in dist")
 
 

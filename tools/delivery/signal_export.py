@@ -42,7 +42,7 @@ def export(root, symbols, now=None):
             return
         key = (s,t,side)
         if key not in grouped:
-            grouped[key] = dict(at=t-off, side=side, low=lo, high=hi, events=[])
+            grouped[key] = dict(at=t-off, broker=t, side=side, low=lo, high=hi, events=[])
         w = grouped[key]
         if (w["low"], w["high"], w["at"]) != (lo, hi, t-off):
             problem("Watch identity", [s])

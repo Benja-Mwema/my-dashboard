@@ -1,12 +1,16 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AURUM | $symbol</title><link rel="stylesheet" href="cluster.css"><link rel="stylesheet" href="recent.css">
-<link rel="stylesheet" href="signals.css?v=sig1"><script defer src="signals.js"></script><script defer src="delivery.js"></script><script defer src="recent.js"></script></head>
-<body data-key="$key" data-symbol="$symbol"><header><a class="brand" href="index.html"><span class="logo">A</span><span>AURUM<small>CLUSTER INTELLIGENCE</small></span></a></header>
-<main><div class="heading"><div><h1>$symbol</h1><p>$label</p></div>
-<label>Instrument<select id="instrument">$options</select></label></div>
-<div data-signal-slot></div>
-<section class="panel"><h2>Recent completed candles</h2><p id="status" role="status">Loading published observations…</p>
-<canvas id="chart" width="1100" height="300" role="img" aria-label="Recent completed candles"></canvas>
-<p id="quote"></p><p id="warning"></p><button id="refresh">Check for updates</button>
-<a class="full-link" href="$history">Open full dashboard, history and replay →</a></section></main></body></html>
+<title>AURUM · $symbol · Market monitor</title><link rel="stylesheet" href="recent.css?v=mon1"><script src="delivery.js?v=mon1" defer></script><script src="recent.js?v=mon1" defer></script>
+</head>
+<body data-key="$key" data-symbol="$symbol">
+<header class="top"><div class="brand"><svg viewBox="0 0 40 36" fill="none" aria-hidden="true"><path d="M1 32 19 2l4 7L9 32Z" fill="#f1cf90"/><path d="M13 32 25 12l14 20h-9l-5-8-5 8Z" fill="#cc9f57"/></svg>AURUM</div><nav class="tabs" id="tabs"></nav><div class="asof row" id="asof" role="status">Checking publication…</div><button id="refresh" class="outline">Check for updates</button></header>
+<main><div id="notice" class="alert" role="status">Loading verified market data…</div><section id="monitor" hidden><div class="mobile"><select id="mob" aria-label="Choose instrument"></select></div>
+<div class="desk"><aside class="panel watchlist"><div class="inhead"><div class="between"><h2>Markets</h2><span id="n" class="muted"></span></div>
+<label class="row finder"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input id="find" type="search" placeholder="Find instrument" aria-label="Find instrument"></label><div class="tools" id="filter"></div></div>
+<div id="symbols" class="symbols"></div><div class="foot">Bid vs last completed close</div></aside>
+<div class="stack"><section class="panel"><div id="hero"></div><div class="between toolbar"><div class="legend" id="legend"></div><div class="tools" id="periods"></div></div><div class="ohlc" id="ohlc"></div><div id="plot" class="plot" tabindex="0" role="group" aria-label="Candlestick chart. Use left or right arrow to inspect a candle."></div><div class="chart-bottom between wrap"><span id="chartnote"></span><span>Completed bars · Broker time</span></div></section>
+<section id="journey" class="panel"></section></div>
+<aside class="right stack"><section class="panel pad" id="watch"></section><section id="model" class="panel pad"></section><section class="panel activitybox" id="latest"></section></aside>
+</div></section><section id="other" hidden></section>
+<div class="bottom between" id="foot"><span>15-minute updates · EAT unless marked broker</span><a id="revision" target="_blank" rel="noopener"></a><a class="full-link" href="$history">Research & replay ↗</a></div>
+<script id="registry" type="application/json">$registry</script></main></body></html>
