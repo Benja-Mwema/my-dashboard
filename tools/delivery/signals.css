@@ -1,0 +1,22 @@
+.au-signals{box-sizing:border-box;min-width:0;margin:0 0 18px;padding:16px 20px;border:1px solid #344246;border-radius:10px;background:#151e21;color:#edf1ec;font:14px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.au-signals .as-head,.au-signals .as-info{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px}
+.au-signals .as-title{color:#e3cb94;font-size:17px}
+.au-signals .as-info{margin-top:12px}
+.au-signals .as-info b{font-size:17px}
+.au-signals .as-head select{margin-left:auto;max-width:100%;padding:6px 10px;color:#e7edec;background:#233236;border:1px solid #455558;border-radius:5px;font-size:13px}
+.au-signals p{margin:5px 0}
+.au-signals .as-muted{color:#acbdc1;font-size:12px}
+.au-signals .as-alert,.au-signals .as-WAIT{color:#efc37b}
+.au-signals .as-SELL{color:#f5a39b}
+.au-signals .as-BUY{color:#7cdbc0}
+.au-signals .as-path{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,164px),1fr));list-style:none;padding:0;margin:12px 0;gap:7px}
+.au-signals .as-path li{border-top:2px solid #527b78;padding:9px 11px;background:#1c292d;display:flex;gap:3px;flex-direction:column;font-size:13px}
+.au-signals .as-path li:last-child{border-color:#e1c387}
+.au-signals a,.au-signals summary{cursor:pointer;color:#e3cb94;font-size:13px}
+.au-signals details{border-top:1px solid #344246;margin-top:10px;padding-top:10px}
+.au-signals .as-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,216px),1fr));gap:6px;margin-top:10px}
+.au-signals .as-grid a{display:grid;grid-template-columns:auto auto;gap:3px;padding:9px 11px;border-radius:5px;text-decoration:none;background:#1c292d;color:#e7edec}
+.au-signals .as-grid a:hover{background:#26383e}
+.au-signals .as-grid a span:nth-child(2){text-align:right}
+.au-signals .as-grid a span:nth-child(n+3){grid-column:1/-1}
+@media(max-width:600px){.au-signals{padding:12px}.au-signals .as-head select{width:100%}.au-signals .as-path{display:block}.au-signals .as-path li{display:grid;grid-template-columns:1fr auto;border-top:0;border-left:2px solid #527b78;margin-bottom:3px}.au-signals .as-path .as-muted{grid-column:1/-1}}

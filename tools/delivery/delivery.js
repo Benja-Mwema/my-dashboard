@@ -45,6 +45,17 @@ async function liveGet(path,tag,hash,ref) {
 window.AurumDelivery = {
   interval: 15 * 60 * 1000,
   async revision(key) {
+    const send = revision => window.dispatchEvent(new CustomEvent('aurum:signals',{detail:{key,revision}}));
+    try {
+      const r = await this.loadRevision(key);
+      if (!key.endsWith('-history')) send(r);
+      return r;
+    } catch (error) {
+      if (!key.endsWith('-history')) send(null);
+      throw error;
+    }
+  },
+  async loadRevision(key) {
     const ref=await latestPublication();
     const response=await liveGet('live/'+key+'.json',Math.floor(Date.now()/60000),null,ref);
     const r=await response.json();
