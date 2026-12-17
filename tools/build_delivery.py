@@ -94,6 +94,18 @@ def main():
     for path in OUTPUT.iterdir():
         if path.is_file() and path.stem.split("-")[0] in paused and path.suffix in (".html", ".json", ".js"):
             path.unlink()
+    # Explicitly supersede earlier static pages retained by edge caches.
+    retired = ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
+               '<meta name="viewport" content="width=device-width,initial-scale=1">'
+               '<title>AURUM | Market archived</title><meta http-equiv="refresh" content="0;url=/">'
+               '</head><body><p>This instrument has been removed from the live monitor. '
+               '<a href="/">Open the active dashboard</a></p></body></html>')
+    for key in sorted(paused):
+        for folder in (OUTPUT, history):
+            (folder / (key + ".html")).write_text(retired, encoding="utf8")
+        for suffix in ("", "-history"):
+            write_json(data_dir / (key + suffix + ".json"), {"state":"PAUSED"})
+        write_json(OUTPUT / (key + "-data.json"), {"state":"PAUSED"})
     write_json(OUTPUT / "assets.json", dict(registry, assets=assets))
     nav = OUTPUT / "aurum-ui-v1.js"
     script = nav.read_text(encoding="utf8")
