@@ -143,7 +143,7 @@
       "snapshot": "eurusd-data.json",
       "model_version": "EURUSD_M30_E2S_V0_2",
       "model_label": "M30 SELL E2-S v0.2 \u00b7 Research candidate; later consistency gate failed",
-      "status": "published",
+      "status": "paused",
       "module_page": "eurusd.html",
       "pip": 0.0001
     },
@@ -215,7 +215,7 @@
       "module_page": "audcad.html",
       "model_version": "AUDCAD_H1_BUY_SELL_V1_0",
       "model_label": "H1 BUY / SELL v1.0 \u00b7 Frozen research",
-      "status": "published"
+      "status": "paused"
     },
     {
       "symbol": "AUDUSD.pro",
@@ -278,7 +278,7 @@
       "snapshot": "usdjpy-data.json",
       "model_version": "USDJPY_H1_E1_v0.2",
       "model_label": "H1 E1 v0.2 \u00b7 Frozen research; validation pending",
-      "status": "published",
+      "status": "paused",
       "module_page": "usdjpy.html",
       "pip": 0.01,
       "email_enabled": true
@@ -317,7 +317,7 @@
       "symbol": "AUDCHF.pro",
       "name": "Australian dollar / Swiss franc",
       "category": "currencies",
-      "status": "published",
+      "status": "paused",
       "digits": 5,
       "point": 1e-05,
       "pip": 0.0001,

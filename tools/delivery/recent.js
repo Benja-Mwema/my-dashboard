@@ -94,7 +94,7 @@ async function refresh(force=false){
   }
   const resp=await liveGet('live/gold.json',Math.floor(Date.now()/60000),null,pin);
   const data=(await resp.json()).monitor;
-  if(data?.version!==1 || keys.length!==20 || !registry.xagusd)throw Error('Missing publication');
+  if(data?.version!==1 || keys.length!==16 || !registry.xagusd)throw Error('Missing publication');
   const next=Object.fromEntries(keys.map(key=>[key,validate(key,data.markets[key])]));
   const latest=Math.max(...Object.values(next).map(d=>Date.parse(d.t)).filter(Number.isFinite));
   if(!Number.isFinite(latest)||latest<revisionTime)throw Error('Older publication');
