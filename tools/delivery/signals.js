@@ -11,7 +11,8 @@
     timeZone:'Africa/Kampala', day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit', hourCycle:'h23'
   });
   const stamp = t => time.format(t*1000).replace(',','');
-  const price = n => Number.isFinite(n) && document.querySelector('script[data-market="xagusd"]') ? n.toFixed(3) : Number.isFinite(n) ? n.toLocaleString('en-US',{maximumFractionDigits:8}) : '—';
+  const precision = ({xagusd:3,audjpy:3,sp500:1,uk100:1})[document.querySelector('script[data-market]')?.dataset.market];
+  const price = n => Number.isFinite(n) && precision ? n.toFixed(precision) : Number.isFinite(n) ? n.toLocaleString('en-US',{maximumFractionDigits:8}) : '—';
   const side = d => d==='WAIT' ? 'Direction pending' : d+' Watch';
   const names = {
     'EARLY QUALIFIED M5':'M5 qualified', 'QUALIFIED M15':'M15 qualified',
@@ -91,7 +92,7 @@
         if (ev.tier && ev.atr>0) li.append($('span','Spread '+ev.spread+' / '+ev.atr+' pts · '+(100*ev.spread/ev.atr).toFixed(1)+'% of M5 ATR','as-muted'));
         line.append(li);
       }
-      panel.append(line,$('p',key==='xagusd'?'Up to four Watches in 48 hours. H1 results track the breakout. Silver is monitored for advisories only.':'Up to four Watches in 48 hours. H1 results track the breakout. The entry model qualifies separately.','as-muted'));
+      panel.append(line,$('p',precision?'Up to four Watches in 48 hours. H1 results track the breakout. '+s+' is monitored for advisories only.':'Up to four Watches in 48 hours. H1 results track the breakout. The entry model qualifies separately.','as-muted'));
     }
     if (d.overview?.length) {
       const list=$('details');

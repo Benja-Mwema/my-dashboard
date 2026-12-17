@@ -122,6 +122,22 @@
       "status": "published"
     },
     {
+      "symbol": "SP500.pro",
+      "name": "S&P 500",
+      "category": "indices",
+      "digits": 1,
+      "point": 0.1,
+      "timeframe": "H1",
+      "snapshot": null,
+      "model_version": null,
+      "model_label": "S&P 500 H1 \u00b7 Watch and advisory",
+      "status": "published",
+      "module_page": "sp500.html",
+      "monitor_only": true,
+      "email_enabled": false,
+      "email_source": "forward_four_v1"
+    },
+    {
       "symbol": "UK100.pro",
       "name": "FTSE 100",
       "category": "indices",
@@ -130,8 +146,12 @@
       "timeframe": "H1",
       "snapshot": null,
       "model_version": null,
-      "model_label": "No model published",
-      "status": "not_published"
+      "model_label": "FTSE 100 H1 \u00b7 Watch and advisory",
+      "status": "published",
+      "module_page": "uk100.html",
+      "monitor_only": true,
+      "email_enabled": false,
+      "email_source": "forward_four_v1"
     },
     {
       "symbol": "EURUSD.pro",
@@ -327,6 +347,22 @@
       "model_version": "FX_H1_EMA_CROSS_V0_2",
       "model_label": "Experimental paper comparison \u00b7 tighter cluster",
       "email_enabled": true
+    },
+    {
+      "symbol": "AUDJPY.pro",
+      "name": "Australian Dollar / Japanese Yen",
+      "category": "currencies",
+      "digits": 3,
+      "point": 0.001,
+      "timeframe": "H1",
+      "snapshot": null,
+      "model_version": null,
+      "model_label": "Australian Dollar / Japanese Yen H1 \u00b7 Watch and advisory",
+      "status": "published",
+      "module_page": "audjpy.html",
+      "monitor_only": true,
+      "email_enabled": false,
+      "email_source": "forward_four_v1"
     }
   ],
   "category_order": [

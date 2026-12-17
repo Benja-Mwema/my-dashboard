@@ -88,7 +88,7 @@ def main():
     registry = json.loads((ROOT / "assets.json").read_bytes())
     assets = [a for a in registry["assets"] if a["status"] == "published"]
     paused = {a["symbol"].split(".")[0].lower() for a in registry["assets"] if a["status"] == "paused"}
-    if len(assets) != 16 or len(paused) != 4:
+    if len(assets) != 19 or len(paused) != 4:
         raise ValueError("Unexpected dashboard scope")
     # Exclude paused routes and data from dist only. Shared styles and archived sources stay intact.
     for path in OUTPUT.iterdir():
@@ -113,6 +113,13 @@ def main():
     i = script.index(marker) + len(marker)
     routes, length = json.JSONDecoder().raw_decode(script[i:])
     visible = [r for r in routes if r["symbol"].split(".")[0].lower() not in paused]
+    for asset in assets:
+        if asset.get("monitor_only") and not any(r["symbol"] == asset["symbol"] for r in visible):
+            name = asset["symbol"].split(".")[0]
+            visible.append(dict(id=name.lower(), label=name, symbol=asset["symbol"],
+                                href=asset["module_page"], category=asset["category"]))
+    if {r["symbol"] for r in visible} != {a["symbol"] for a in assets}:
+        raise ValueError("Navigation and registry disagree")
     nav.write_text(script[:i] + json.dumps(visible, separators=(",", ":")) + script[i+length:], encoding="utf8")
     pages = {a["symbol"]: a.get("module_page") or "index.html" for a in assets}
     template = Template((TEMPLATES / "recent.html").read_text(encoding="utf8"))
@@ -148,11 +155,16 @@ def main():
             for name in snapshots if name and (OUTPUT / name).is_file()})
         write_json(data_dir / f"{key}.json", revision)
         page = pages[symbol]
-        original = (ROOT / page).read_text(encoding="utf-8")
+        if asset.get("monitor_only"):
+            original = Template((TEMPLATES / "native-history.html").read_text(encoding="utf8")).substitute(
+                symbol=escape(symbol.split(".")[0]), key=escape(key), label=escape(asset["name"]),
+                category=escape(asset["category"].upper()), digits=int(asset["digits"]))
+        else:
+            original = (ROOT / page).read_text(encoding="utf-8")
         # A base URL keeps existing scripts, downloads and dataset links at their original paths.
         original = re.sub(r"<head(\s[^>]*)?>", lambda m: m[0] + f'<base href="../"><link rel="stylesheet" href="signals.css?v=sig1"><script src="signals.js?v=sig1" defer></script><script src="delivery.js?v=sig1" data-market="{key}" defer></script>', original, count=1, flags=re.I)
         original = re.sub(r'src="([\w-]+\.js)(?:\?[^"]*)?"', r'src="\1?v=sig1"', original)
-        original = original.replace("aurum-ui-v1.js?v=sig1", "aurum-ui-v1.js?v=scope16")
+        original = original.replace("aurum-ui-v1.js?v=sig1", "aurum-ui-v1.js?v=native19").replace("signals.js?v=sig1", "signals.js?v=native19")
         (history / page).write_text(original, encoding="utf-8")
         (OUTPUT / page).write_text(template.substitute(
             symbol=escape(symbol), key=escape(key), label=escape(asset["model_label"]),
