@@ -94,7 +94,7 @@ async function refresh(force=false){
   }
   const resp=await liveGet('live/gold.json',Math.floor(Date.now()/60000),null,pin);
   const data=(await resp.json()).monitor;
-  if(data?.version!==1 || keys.length!==19)throw Error('Missing publication');
+  if(data?.version!==1 || keys.length!==20 || !registry.xagusd)throw Error('Missing publication');
   const next=Object.fromEntries(keys.map(key=>[key,validate(key,data.markets[key])]));
   const latest=Math.max(...Object.values(next).map(d=>Date.parse(d.t)).filter(Number.isFinite));
   if(!Number.isFinite(latest)||latest<revisionTime)throw Error('Older publication');
@@ -120,7 +120,7 @@ const $=id=>document.getElementById(id),keys=Object.keys(registry),live='./',col
 let k=asset,filter='All',tab='Monitor',sel=0,N=48,tog=[true,true,true,true],idx=null,listpick='all';
 const paths=['M3 4v16M9 10v8M15 2v17M21 8v14M1 9h4v6H1zM7 12h4v4H7zM13 5h4v8h-4zM19 13h4v5h-4z','M7 5h14M7 12h14M7 19h14M2 5h1M2 12h1M2 19h1','M1 12h5l3-9 5 18 3-9h6'];
 const icon=i=>`<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[i]}"/></svg>`;
-const dig=s=>s.endsWith('JPY')?3:['XAUUSD','XAUEUR'].includes(s)?2:/\d/.test(s)?1:5;
+const dig=s=>s==='XAGUSD'||s.endsWith('JPY')?3:['XAUUSD','XAUEUR'].includes(s)?2:/\d/.test(s)?1:5;
 const fmt=(n,s=D[k].s)=>Number.isFinite(n)?n.toLocaleString('en-US',{minimumFractionDigits:dig(s),maximumFractionDigits:dig(s)}):'—';
 const dt=(n,h=3)=>new Date((n+h*3600)*1000).toISOString(),clock=n=>dt(n).slice(11,16),date=n=>broker(n+10800).slice(0,6),full=n=>date(n)+' · '+clock(n);
 const watch=()=>D[k].m.watches[sel],last=d=>d.prices.at(-1),change=d=>100*(d.b/last(d)-1),pct=d=>!Number.isFinite(d.b)||!last(d)?'—':(change(d)>0?'+':'')+change(d).toFixed(2)+'%',shade=d=>change(d)>=0?'up':'down',number=(v,x)=>`<div class="statline"><span>${v}</span><b>${x}</b></div>`;
@@ -152,13 +152,25 @@ function marketList(){
  return `<button data-market="${i}" class="instrument ${i===k?'on':''}"><div><b>${d.s}</b><span class="${gaps(d).length?'gold':w?w.side:'muted'}">${sub}</span></div>${spark(d)}<div><b>${fmt(d.b,d.s)}</b><span class="${shade(d)}">${pct(d)}</span></div></button>`
  }).join('')||'<p class="empty">No matches. Try another symbol or filter.</p>';
 }
+function silverPanel(d){
+ const z=d.structure;
+ const ok=d.valid&&Number.isFinite(z?.priorATR)&&z.priorATR>0&&Number.isFinite(z.width)&&z.ema?.length===3&&z.ema.every(Number.isFinite);
+ const head='<div class="between"><h2>Silver structure</h2><span class="tag neutral">Latest closed H1</span></div>';
+ if(!ok)return head+'<p class="next">Structure unavailable. Check Data health.</p>';
+ const pctWidth=100*z.width/z.priorATR;
+ return head+'<div class="micro">EMA 10 / 20 / 50</div><b>'+z.ema.map(v=>fmt(v)).join(' · ')+'</b>'+
+  number('Width / prior ATR',pctWidth.toFixed(1)+'%')+
+  number('Width / 25% limit',z.width.toFixed(4)+' / '+(z.priorATR*.25).toFixed(4))+
+  '<p class="next">'+(gaps(d).length?'Check feed health before using these readings.':pctWidth<=25?'Within the cluster width limit. Check the Watch record for direction.':'Above the cluster width limit.')+' Only recorded alerts appear in the timeline.</p>'+
+  '<div style="margin-top:12px"><a href="history/xagusd.html">Explore Silver history ↗</a></div>';
+}
 function render(){
  let d=D[k],w=watch(),a=w?.events.find(x=>x.tier),ws=d.m.watches,filename=k==='gold'?'index':k;
  $('mob').innerHTML=options(keys,k);marketList();
  $('hero').innerHTML=`<div class="hero line"><div class="between wrap"><div class="row"><h1>${d.s}</h1><span class="tag neutral">${d.tf}</span></div><a class="outline" target="_blank" rel="noopener" href="${live}history/${filename}.html${w?'?watch='+w.at:''}">Research & replay ↗</a></div>
  <div class="between wrap"><div><small>Bid · ${eat(d.t)} EAT</small><div class="row"><div class="quote">${fmt(d.b)}</div><b class="${shade(d)}">${pct(d)}</b></div></div><div class="stats"><div><small>Ask</small><b>${fmt(d.a)}</b></div><div><small>Last close</small><b>${fmt(last(d))}</b></div><div><small>Spread</small><b>${Number.isFinite(d.a)&&Number.isFinite(d.b)?Math.round((d.a-d.b)*10**dig(d.s)):'—'} pts</b></div></div></div></div>${gaps(d).length?'<div class="alert">'+gaps(d).join(' · ')+'. Check Data health before using these observations.'+'</div>':''}`;
  $('watch').innerHTML=`<div class="between wrap"><h2>Watch detail</h2>${tag(w)}</div>`+(w?`<select id="selectWatch" aria-label="Watch start in EAT">${ws.map((v,i)=>`<option value="${i}" ${sel===i?'selected':''}>${full(v.at)} EAT · ${v.side==='WAIT'?'Pending':v.side}</option>`).join('')}</select>
- <p class="next">${reason[w.reason]||'See the original model record for this Watch.'}</p>
+ <p class="next">${reason[w.reason]||(k==='xagusd'?'Direction and boundaries come from the Silver H1 monitor.':'See the original model record for this Watch.')}</p>
  <div class="micro">H1 cluster · ${w.ema?'EMA '+w.ema.join('/'):'Boundaries'}</div>
  <div class="between"><small>Bid vs Watch box</small><b class="gold">${!Number.isFinite(d.b)?'Unavailable':d.b>w.high?'Above':d.b<w.low?'Below':'Inside'}</b></div>
  <div class="range"><div class="marker" style="left:${Math.min(100,Math.max(0,12+76*(d.b-w.low)/(w.high-w.low||1)))}%"></div></div>
@@ -167,7 +179,7 @@ function render(){
  ${a?`<div class="between"><h2>Advisory</h2><small>${clock(a.at)} EAT</small></div>
  ${number('R10 direction','<span class="up">Qualified</span>') }${number('R12 priority','<span class="gold">'+a.tier+'</span>')}
  <div class="highlight next">Spread <b>${a.spread} / ${a.atr} pts</b> · ${(100*a.spread/a.atr).toFixed(1)}% of prior M5 ATR. ${60-new Date(a.at*1000).getUTCMinutes()} min to the hour.<br>Priority requires a spread below 25% and more than 5 minutes left.</div>`:`<p class="next">${k==='gold'?'Independent Gold model.':'No R10 / R12 advisory recorded for this Watch.'}</p>`}`:`<div class="rule"></div><p class="next">${gaps(d).length?'Monitor unavailable. Alert coverage is incomplete.':'No Watch recorded for this instrument in the last 48 hours.'}</p>`);
- $('model').innerHTML=`<div class="between"><h2>Entry model</h2>${d.state?'<span class="tag">'+[d.direction,d.state].filter(Boolean).join(' · ')+'</span>':''}</div><p class="next" style="margin:10px 0">${d.name}</p>
+ $('model').innerHTML=k==='xagusd'?silverPanel(d):`<div class="between"><h2>Entry model</h2>${d.state?'<span class="tag">'+[d.direction,d.state].filter(Boolean).join(' · ')+'</span>':''}</div><p class="next" style="margin:10px 0">${d.name}</p>
  ${d.order?number('EMA order',d.order):''}<p class="next">${gaps(d).length?'Check feed health before interpreting the model.':d.state==='WAIT'?'No qualified entry at this publication.':'Open the instrument record for entry criteria and outcomes.'} A Watch and an entry are assessed separately.</p>
  <div style="margin-top:12px"><a href="${live}history/${filename}.html" target="_blank" rel="noopener">Open full model ↗</a></div>`;
  $('journey').innerHTML=`<div class="pad between"><h2>${w?'Watch timeline':'Completed candles'}</h2><small>${w?date(w.at)+' · EAT':d.tf+' · Broker time'}</small></div>`+(w?events(w).map(e=>`<div class="stage"><time>${clock(e.at)}${date(w.at)!==date(e.at)?'<small>'+date(e.at)+'</small>':''}</time><i class="${cls(e)}"></i><div><b>${title(e)}</b>${e.tier?'<small class="gold">R12 · '+e.tier+'</small>':e.actual?'<small>'+e.actual+' breakout</small>':''}</div><div class="num">${fmt(e.price)}</div></div>`).join('')+'<div class="foot">H1 results describe the breakout. Each event belongs to the selected Watch.</div>':`<div class="wide"><table class="data"><thead><tr><th>Open time</th><th>Open</th><th>High</th><th>Low</th><th>Close</th></tr></thead><tbody>${(d.rows||[]).slice(-4).reverse().map(r=>'<tr><td>'+broker(r[0])+'</td>'+r.slice(1,5).map(n=>'<td>'+fmt(n)+'</td>').join('')+'</tr>').join('')}</tbody></table></div>`);

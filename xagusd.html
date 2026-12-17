@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AURUM · XAGUSD · Silver history</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1420;color:#e6eef7;font:15px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1180px;margin:auto;padding:22px 14px}header,.line{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+a,b{color:#efc479}a{text-decoration:none}h1{font-size:clamp(22px,4vw,32px);margin:5px 0}p,small{color:#a3b5c7;margin:5px 0}
+.price{background:#101f2f;border-radius:14px;border:1px solid #2a3c51;padding:clamp(12px,2vw,22px);margin:18px 0}
+input{width:100%;accent-color:#efc479;cursor:pointer}button{background:#192d42;border:1px solid #344c67;border-radius:7px;color:#edf6ff;padding:9px 12px;cursor:pointer}
+#plot{overflow:auto}#plot svg{width:100%;min-width:660px;display:block}#quote{font-weight:600}#status{margin-top:15px}
+</style></head><body><main>
+<header><div><b>AURUM &nbsp; / &nbsp; METALS</b><h1>XAGUSD · Silver history</h1></div><a href="xagusd.html">← Return to market monitor</a></header>
+<div class="price">
+<div class="line"><b>Completed H1 candles</b><div><span style="color:#efc479">EMA 10</span> &nbsp; <span style="color:#84b8ff">EMA 20</span> &nbsp; <span style="color:#b69bef">EMA 50</span></div></div>
+<p id="status" role="status">Checking the Silver publication…</p>
+<div id="replay" hidden><div id="plot"></div>
+<div class="line"><div id="quote"></div><button id="last">Latest candle</button></div>
+<input type="range" id="end" aria-label="Last visible H1 candle" step="1">
+<p>Move the slider to replay 96 completed candles. Candle times use the broker clock. Alerts below use EAT and stay fixed during replay.</p>
+</div></div>
+<div data-signal-slot></div>
+<p>Silver uses the native H1 Watch and R10 / R12 advisory records. Chart history loads on demand. Reload to check for a newer publication.</p>
+</main><script>
+document.addEventListener('DOMContentLoaded',async()=>{
+ const el=id=>document.getElementById(id), slider=el('end'), fmt=n=>n.toFixed(3);
+ const stamp=t=>new Date(t*1000).toISOString().slice(0,16).replace('T',' ');
+ try{
+  const api=window.AurumDelivery, r=await api.revision('xagusd');
+  if(r.meta?.symbol!=='XAGUSD.pro'||r.meta.timeframe!=='H1'||r.meta.state!=='VERIFIED_NATIVE_CONTEXT'||!r.contextHash)throw Error();
+  const data=await api.update('xagusd',r,'context'), rows=data.completed;
+  if(rows.length!==r.count||rows.length<346||rows.at(-1).time!==r.tail.at(-1).time)throw Error();
+  let state=Array(3).fill(rows[0].close);
+  const bars=rows.map(c=>{
+   state=state.map((v,i)=>v+2/([10,20,50][i]+1)*(c.close-v));
+   return {...c,ema:state};
+  });
+  function draw(){
+   const a=bars.slice(+slider.value-96,+slider.value), last=a.at(-1);
+   const levels=a.flatMap(c=>[c.low,c.high,...c.ema]),lo=Math.min(...levels),hi=Math.max(...levels);
+   const x=i=>9+10*i, y=v=>12+290*(hi-v)/(hi-lo||1);
+   let svg='<svg viewBox="0 0 1040 340" role="img" aria-label="Silver H1 price and moving averages">';
+   for(let i=0;i<=5;i++){
+    const p=lo+i*(hi-lo)/5;
+    svg+='<path stroke="#283d53" d="M0 '+y(p)+'h966"/><text fill="#acc1d5" x="974" y="'+(y(p)+4)+'">'+fmt(p)+'</text>';
+   }
+   a.forEach((c,i)=>{
+    const color=c.close>=c.open?'#48d5ab':'#fb7e82';
+    svg+='<g stroke="'+color+'" fill="'+color+'"><title>'+stamp(c.time)+' · '+[c.open,c.high,c.low,c.close].map(fmt).join(' / ')+'</title><path d="M'+x(i)+' '+y(c.high)+'V'+y(c.low)+'"/><rect x="'+(x(i)-3)+'" y="'+y(Math.max(c.open,c.close))+'" width="6" height="'+Math.max(1,Math.abs(y(c.open)-y(c.close)))+'"/></g>';
+    if(i%20===0)svg+='<text x="'+x(i)+'" y="330" fill="#acc1d5">'+stamp(c.time).slice(5)+'</text>';
+   });
+   ['#efc479','#84b8ff','#b69bef'].forEach((color,j)=>{svg+='<polyline stroke="'+color+'" stroke-width="1.7" fill="none" points="'+a.map((c,i)=>x(i)+','+y(c.ema[j])).join(' ')+'"/>'});
+   el('plot').innerHTML=svg+'</svg>';
+   el('quote').textContent=stamp(last.time)+' · O '+fmt(last.open)+'   H '+fmt(last.high)+'   L '+fmt(last.low)+'   C '+fmt(last.close);
+  }
+  slider.min=346;slider.max=bars.length;slider.value=bars.length;slider.oninput=draw;
+  el('last').onclick=()=>{slider.value=bars.length;draw()};
+  draw();el('replay').hidden=false;
+  el('status').textContent=bars.length+' bars loaded · 250 reserved for EMA warm-up · Observed '+stamp(Date.parse(r.observed)/1000+10800)+' EAT';
+ }catch{el('status').textContent='Unable to verify Silver history. Check the market monitor and retry.'}
+});
+</script></body></html>

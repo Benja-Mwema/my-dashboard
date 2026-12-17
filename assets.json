@@ -36,8 +36,12 @@
       "timeframe": "H1",
       "snapshot": null,
       "model_version": null,
-      "model_label": "No model published",
-      "status": "not_published"
+      "model_label": "Silver H1 \u00b7 Watch and advisory",
+      "status": "published",
+      "module_page": "xagusd.html",
+      "monitor_only": true,
+      "email_enabled": false,
+      "email_source": "forward_four_v1"
     },
     {
       "symbol": "WS30.pro",
