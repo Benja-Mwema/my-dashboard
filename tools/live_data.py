@@ -16,7 +16,7 @@ def generate(ctx,root,updates):
     assets=ctx['assets']
     registry=json.loads((root/'assets.json').read_bytes())
     published=[a for a in registry['assets'] if a['status']=='published']
-    if len(published)!=19: raise ValueError('Review market registry')
+    if len(published)!=18: raise ValueError('Review market registry')
     ticks=[v['tick_native'] for v in assets.values() if v.get('tick_native')]
     reference=statistics.median(ticks) if ticks else 0
     for a in published:
