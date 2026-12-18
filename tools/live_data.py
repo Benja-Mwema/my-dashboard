@@ -2,6 +2,11 @@
 import hashlib, json, statistics, struct
 from pathlib import Path
 
+if __package__:
+    from .delivery.scope import assert_eligible
+else:
+    from delivery.scope import assert_eligible
+
 def digest(rows):
     if any(set(r) != {'time','open','high','low','close'} for r in rows):
         return None
@@ -15,6 +20,7 @@ def generate(ctx,root,updates):
     files={}
     assets=ctx['assets']
     registry=json.loads((root/'assets.json').read_bytes())
+    assert_eligible(root, registry)
     published=[a for a in registry['assets'] if a['status']=='published']
     if len(published)!=17: raise ValueError('Review market registry')
     ticks=[v['tick_native'] for v in assets.values() if v.get('tick_native')]
@@ -37,7 +43,7 @@ def generate(ctx,root,updates):
             files[f'live/{k}-{kind}.json']=b
             rev[kind]=k+'-'+kind+'-'+hashlib.sha256(b).hexdigest()[:24]+'.json'
         files[f'live/{k}.json']=encode(rev)
-        names=[a['snapshot']]+[p.name for p in root.glob(k+'-*replay*.json')]
+        names=([a['snapshot']] if a.get('snapshot') else [])+[p.name for p in root.glob(k+'-*replay*.json')]
         if k=='gold': names.append('cluster-saved.json')
         if k=='ws30': names.append('ws30-intrabar.json')
         files[f'live/{k}-history.json']=encode({n:hashlib.sha256(updates[n] if n in updates else (root/n).read_bytes()).hexdigest() for n in names if (root/n).is_file()})

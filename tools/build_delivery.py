@@ -7,6 +7,11 @@ import struct
 import subprocess
 from html import escape
 from pathlib import Path
+
+if __package__:
+    from .delivery.scope import assert_eligible
+else:
+    from delivery.scope import assert_eligible
 from string import Template
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -60,6 +65,8 @@ def prepare_clients():
 
 
 def main():
+    registry = json.loads((ROOT / "assets.json").read_bytes())
+    assert_eligible(ROOT, registry)
     # Render starts from a checkout. Empty only our own previous generated output.
     if OUTPUT.exists():
         if not (OUTPUT / ".aurum-delivery-build").is_file():
@@ -85,7 +92,6 @@ def main():
     context = json.loads((ROOT / "market-context.json").read_bytes())
     if context["version"] != "AURUM_MARKET_CONTEXT_1":
         raise ValueError("Unknown chart context format")
-    registry = json.loads((ROOT / "assets.json").read_bytes())
     assets = [a for a in registry["assets"] if a["status"] == "published"]
     paused = {a["symbol"].split(".")[0].lower() for a in registry["assets"] if a["status"] == "paused"}
     if len(assets) != 17 or len(paused) != 6:
