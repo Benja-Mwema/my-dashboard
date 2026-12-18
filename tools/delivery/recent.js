@@ -124,10 +124,18 @@ const dig=s=>s==='XAGUSD'||s.endsWith('JPY')?3:['XAUUSD','XAUEUR'].includes(s)?2
 const fmt=(n,s=D[k].s)=>Number.isFinite(n)?n.toLocaleString('en-US',{minimumFractionDigits:dig(s),maximumFractionDigits:dig(s)}):'—';
 const dt=(n,h=3)=>new Date((n+h*3600)*1000).toISOString(),clock=n=>dt(n).slice(11,16),date=n=>broker(n+10800).slice(0,6),full=n=>date(n)+' · '+clock(n);
 const watch=()=>D[k].m.watches[sel],last=d=>d.prices.at(-1),change=d=>100*(d.b/last(d)-1),pct=d=>!Number.isFinite(d.b)||!last(d)?'—':(change(d)>0?'+':'')+change(d).toFixed(2)+'%',shade=d=>change(d)>=0?'up':'down',number=(v,x)=>`<div class="statline"><span>${v}</span><b>${x}</b></div>`;
-const tag=w=>w?`<span class="tag ${w.side}">${w.side==='WAIT'?'Direction pending':w.side+' Watch'}</span>`:'<span class="tag neutral">No Watch</span>';
+const tag=w=>w?`<span class="tag ${w.side}">${w.side==='WAIT'?'Direction pending':(changed(w)?'Original ':'')+w.side+' Watch'}</span>`:'<span class="tag neutral">No Watch</span>';
 const labels={'WATCH':'Watch opened','EARLY QUALIFIED M5':'M5 qualified','QUALIFIED M15':'M15 qualified','R10 QUALIFIED':'R10 qualified','H1 CONFIRMED':'H1 breakout confirmed','SUSTAINED':'H1 sustained','NOT SUSTAINED':'H1 not sustained','WEAKENING':'M15 weakening','SECOND FAILURE':'Second failed push','RETAINED':'M15 breakout held'};
-const title=e=>labels[e.kind]||e.kind;
-const cls=e=>/FAILURE|WEAKENING|NOT SUSTAINED|OPPOSITE/.test(e.kind)?'down':e.kind==='WATCH'||e.tier?'gold':'up';
+const opposite=s=>s==='SELL'?'BUY':s==='BUY'?'SELL':'';
+const changed=w=>opposite(w?.side) && ['DIRECTION_CHANGED','INVALIDATED'].includes(w?.maturity?.status);
+const pathText=s=>s+' → '+opposite(s);
+const title=(e,w)=>{
+ if(e.kind==='H1 OPPOSITE' && opposite(w?.side))return 'H1 direction changed: '+pathText(w.side);
+ if(e.kind==='OPPOSITE')return 'M15 opposite breakout, H1 pending';
+ if(['SUSTAINED','NOT SUSTAINED'].includes(e.kind) && ['BUY','SELL'].includes(e.actual))return e.actual+' '+e.kind.toLowerCase();
+ return labels[e.kind]||e.kind;
+};
+const cls=e=>e.kind==='H1 OPPOSITE'?'gold':/FAILURE|WEAKENING|NOT SUSTAINED|OPPOSITE/.test(e.kind)?'down':e.kind==='WATCH'||e.tier?'gold':'up';
 const reason={rising:'H1 closed above EMA10 and EMA20. Both averages rose.',falling:'H1 closed below EMA10 and EMA20. Both averages fell.',model_pending:'An H1 cluster formed. Direction is still pending.',model_direction:'The H1 model assigned the Watch direction.',mixed:'The H1 close and EMA slopes gave mixed readings.'};
 const events=w=>[{at:w.at,kind:'WATCH',price:w.price},...w.events];
 let log=[];
@@ -147,14 +155,14 @@ function ageView(w) {
  const a=w?.maturity;
  if(!a || !Number.isSafeInteger(a.bars) || a.bars<0 ||
     !['FRESH','DEVELOPING','AGING','EXTENDED'].includes(a.stage) ||
-    !['PENDING','OPEN','CONFIRMED','INVALIDATED','RESOLVED'].includes(a.status))return null;
- const closed=['CONFIRMED','INVALIDATED','RESOLVED'].includes(a.status);
+    !['PENDING','OPEN','CONFIRMED','DIRECTION_CHANGED','INVALIDATED','RESOLVED'].includes(a.status))return null;
+ const closed=['CONFIRMED','DIRECTION_CHANGED','INVALIDATED','RESOLVED'].includes(a.status);
  const flag=!closed && ['CAUTION','RECOVERED'].includes(a.flag)?a.flag:'';
- const badge=closed?a.status:flag||a.stage;
- const color=badge==='CAUTION'||badge==='AGING'?'gold':badge==='INVALIDATED'?'down':
+ const badge=changed(w)?pathText(w.side):closed?a.status:flag||a.stage;
+ const color=badge==='CAUTION'||badge==='AGING'?'gold':changed(w)?'gold':
   ['RECOVERED','CONFIRMED'].includes(badge)?'up':'muted';
  const label=a.bars+' closed H1 '+(a.bars===1?'bar':'bars');
- let detail=closed?'Age at resolution':a.status==='PENDING'?'Direction pending':'Watch age';
+ let detail=changed(w)?'H1 direction changed':closed?'Age at resolution':a.status==='PENDING'?'Direction pending':'Watch age';
  const reason=flag==='CAUTION'?'Two H1 closes and shorter candles showed weakness. Review only.':
  flag==='RECOVERED'?'H1 returned to the midpoint or better. Caution cleared.':'';
  return {badge,color,html:'<div class="between wrap"><small>'+detail+' &middot; '+label+'</small><b class="'+color+'">'+badge+'</b></div>'+
@@ -168,7 +176,7 @@ function marketList(){
  $('symbols').innerHTML=found.map(i=>{
  let d=D[i],w=d.m.watches[0],sub=gaps(d).length?'Check feed':w?w.side==='WAIT'?'Pending':w.side+' Watch':d.tf;
  const age=ageView(w);
- if(age && !gaps(d).length)sub=(w.side==='WAIT'?'':w.side+' ')+age.badge;
+ if(age && !gaps(d).length)sub=changed(w)?age.badge:(w.side==='WAIT'?'':w.side+' ')+age.badge;
  return `<button data-market="${i}" class="instrument ${i===k?'on':''}"><div><b>${d.s}</b><span class="${gaps(d).length?'gold':age?age.color:w?w.side:'muted'}">${sub}</span></div>${spark(d)}<div><b>${fmt(d.b,d.s)}</b><span class="${shade(d)}">${pct(d)}</span></div></button>`
  }).join('')||'<p class="empty">No matches. Try another symbol or filter.</p>';
 }
@@ -205,15 +213,15 @@ function render(){
  $('model').innerHTML=nativeKeys.includes(k)?nativePanel(d):`<div class="between"><h2>Entry model</h2>${d.state?'<span class="tag">'+[d.direction,d.state].filter(Boolean).join(' · ')+'</span>':''}</div><p class="next" style="margin:10px 0">${d.name}</p>
  ${d.order?number('EMA order',d.order):''}<p class="next">${gaps(d).length?'Check feed health before interpreting the model.':d.state==='WAIT'?'No qualified entry at this publication.':'Open the instrument record for entry criteria and outcomes.'} A Watch and an entry are assessed separately.</p>
  <div style="margin-top:12px"><a href="${live}history/${filename}.html" target="_blank" rel="noopener">Open full model ↗</a></div>`;
- $('journey').innerHTML=`<div class="pad between"><h2>${w?'Watch timeline':'Completed candles'}</h2><small>${w?date(w.at)+' · EAT':d.tf+' · Broker time'}</small></div>`+(w?events(w).map(e=>`<div class="stage"><time>${clock(e.at)}${date(w.at)!==date(e.at)?'<small>'+date(e.at)+'</small>':''}</time><i class="${cls(e)}"></i><div><b>${title(e)}</b>${e.tier?'<small class="gold">R12 · '+e.tier+'</small>':e.actual?'<small>'+e.actual+' breakout</small>':''}</div><div class="num">${fmt(e.price)}</div></div>`).join('')+'<div class="foot">H1 results describe the breakout. Each event belongs to the selected Watch.</div>':`<div class="wide"><table class="data"><thead><tr><th>Open time</th><th>Open</th><th>High</th><th>Low</th><th>Close</th></tr></thead><tbody>${(d.rows||[]).slice(-4).reverse().map(r=>'<tr><td>'+broker(r[0])+'</td>'+r.slice(1,5).map(n=>'<td>'+fmt(n)+'</td>').join('')+'</tr>').join('')}</tbody></table></div>`);
- $('latest').innerHTML='<div class="pad between"><h2>Other alerts</h2><button data-tab="Alert log" class="gold">View all →</button></div>'+log.filter(v=>v.key!==k||v.j!==sel).slice(0,4).map(({key,j,e})=>`<button class="activity" data-market="${key}" data-watch="${j}"><div><b>${D[key].s}</b><span class="muted">${title(e)}</span></div><small>${full(e.at)} EAT</small></button>`).join('');
+ $('journey').innerHTML=`<div class="pad between"><h2>${w?'Watch timeline':'Completed candles'}</h2><small>${w?date(w.at)+' · EAT':d.tf+' · Broker time'}</small></div>`+(w?events(w).map(e=>`<div class="stage"><time>${clock(e.at)}${date(w.at)!==date(e.at)?'<small>'+date(e.at)+'</small>':''}</time><i class="${cls(e)}"></i><div><b>${title(e,w)}</b>${e.tier?'<small class="gold">R12 · '+e.tier+'</small>':e.actual?'<small>'+e.actual+' breakout</small>':''}</div><div class="num">${fmt(e.price)}</div></div>`).join('')+'<div class="foot">H1 results describe the breakout. Each event belongs to the selected Watch.</div>':`<div class="wide"><table class="data"><thead><tr><th>Open time</th><th>Open</th><th>High</th><th>Low</th><th>Close</th></tr></thead><tbody>${(d.rows||[]).slice(-4).reverse().map(r=>'<tr><td>'+broker(r[0])+'</td>'+r.slice(1,5).map(n=>'<td>'+fmt(n)+'</td>').join('')+'</tr>').join('')}</tbody></table></div>`);
+ $('latest').innerHTML='<div class="pad between"><h2>Other alerts</h2><button data-tab="Alert log" class="gold">View all →</button></div>'+log.filter(v=>v.key!==k||v.j!==sel).slice(0,4).map(({key,j,e,w})=>`<button class="activity" data-market="${key}" data-watch="${j}"><div><b>${D[key].s}</b><span class="muted">${title(e,w)}</span></div><small>${full(e.at)} EAT</small></button>`).join('');
  chart();loadChart(k);
 }
 function table(){
  const alerts=tab==='Alert log',arr=alerts?log.filter(v=>listpick==='all'||v.key===listpick):keys;
  $('other').innerHTML=`<div class="panel"><div class="pageTitle between wrap"><div><h1>${tab}</h1><p>${alerts?arr.length+' recorded events · Includes stages grouped into one email. Select a symbol to open the matching Watch.':keys.length+' instruments · '+keys.filter(i=>!gaps(D[i]).length).length+' reporting without warnings'}</p></div>${alerts?'<select id="pickLog" aria-label="Filter events"><option value="all">All instruments</option>'+options(keys.filter(i=>D[i].m.watches.length),listpick)+'</select>':'<span class="tag">'+broker(revisionTime/1000+10800)+' EAT</span>'}</div>
  <div class="wide"><table class="data"><thead><tr>${(alerts?['Instrument','Event · EAT','Watch · EAT','Direction','Event','R12','Price']:['Instrument','Bars','Observed · EAT','Last completed open · Broker','Monitor · EAT','Coverage']).map(v=>'<th>'+v+'</th>').join('')}</tr></thead><tbody>
- ${arr.map(v=>{let {key,j,w,e}=alerts?v:{key:v,j:0},d=D[key],cells=alerts?[full(e.at),full(w.at),tag(w),title(e),e.tier||'—',fmt(e.price,d.s)]:[d.tf,eat(d.t),d.tail.length?broker(d.tail.at(-1).time):'—',d.m.checked?clock(d.m.checked):'—',gaps(d).length?'<span class="gold">' +gaps(d).join(' · ')+'</span>':'<span class="up">Reported</span>'];return `<tr><td><button data-market="${key}" data-watch="${j}">${d.s} ↗</button></td>${cells.map(c=>'<td>'+c+'</td>').join('')}</tr>`}).join('')}
+ ${arr.map(v=>{let {key,j,w,e}=alerts?v:{key:v,j:0},d=D[key],cells=alerts?[full(e.at),full(w.at),tag(w),title(e,w),e.tier||'—',fmt(e.price,d.s)]:[d.tf,eat(d.t),d.tail.length?broker(d.tail.at(-1).time):'—',d.m.checked?clock(d.m.checked):'—',gaps(d).length?'<span class="gold">' +gaps(d).join(' · ')+'</span>':'<span class="up">Reported</span>'];return `<tr><td><button data-market="${key}" data-watch="${j}">${d.s} ↗</button></td>${cells.map(c=>'<td>'+c+'</td>').join('')}</tr>`}).join('')}
  </tbody></table></div></div>`
 }
 

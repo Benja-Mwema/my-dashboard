@@ -26,12 +26,21 @@ class WatchMaturity(unittest.TestCase):
 
     def test_closed_bars_only(self):
         frame={60:{0:5,3600:10,3*86400:11,3*86400+3600:-1}}
-        for side,state in (("BUY","CONFIRMED"),("SELL","INVALIDATED"),("WAIT","RESOLVED")):
+        for side,state in (("BUY","CONFIRMED"),("SELL","DIRECTION_CHANGED"),("WAIT","RESOLVED")):
             early=assess(0,side,0,10,3*86400-1,frame)
             self.assertEqual(early["bars"],1)
             self.assertEqual(early["status"],"PENDING" if side=="WAIT" else "OPEN")
             later=assess(0,side,0,10,4*86400,frame)
             self.assertEqual((later["status"],later["bars"]),(state,2))
+
+
+    def test_both_changes_keep_the_original_watch(self):
+        for side,px,actual in (("SELL",11,"BUY"),("BUY",-1,"SELL")):
+            rates={60:{3600:5,7200:px,10800:5},15:{4500:px}}
+            self.assertEqual(assess(0,side,0,10,7199,rates)["status"],"OPEN")
+            for at in (7200,10800):
+                x=assess(0,side,0,10,at,rates)
+                self.assertEqual((x["status"],x["actual"],x["bars"]),("DIRECTION_CHANGED",actual,2))
 
 
 if __name__=="__main__":

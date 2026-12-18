@@ -24,8 +24,11 @@ def assess(w, side, lo, hi, cutoff, frames):
         if not math.isfinite(close):
             raise ValueError("Invalid H1 close")
         if close > hi or close < lo:
-            status = "RESOLVED" if side == "WAIT" else ("CONFIRMED" if (close > hi) == buy else "INVALIDATED")
-            return state(n,status)
+            status = "RESOLVED" if side == "WAIT" else ("CONFIRMED" if (close > hi) == buy else "DIRECTION_CHANGED")
+            result = state(n,status)
+            if status=="DIRECTION_CHANGED":
+                result["actual"] = "BUY" if close > hi else "SELL"
+            return result
         weak = adverse(close)
         if n >= 6 and side != "WAIT":
             counts = []
@@ -79,7 +82,9 @@ def note(mt, market, w, side, lo, hi, at):
         if x:
             n = x["bars"]
             parts = ["Watch age", str(n)+" completed H1 "+("bar" if n==1 else "bars"), x["stage"]]
-            if x["status"]!="OPEN":
+            if x["status"]=="DIRECTION_CHANGED":
+                parts.append("H1 direction changed from "+side+" to "+x["actual"])
+            elif x["status"]!="OPEN":
                 parts.append(x["status"])
             if x["flag"]:
                 parts.append(x["flag"]+" (observation only)")

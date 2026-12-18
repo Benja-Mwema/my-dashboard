@@ -21,7 +21,11 @@
     'H1 OPPOSITE':'H1 opposite breakout', 'R10 QUALIFIED':'R10 qualified',
     'SUSTAINED':'H1 sustained', 'NOT SUSTAINED':'H1 not sustained', 'WATCH':'Watch opened'
   };
-  function label(event) {
+  const changed = w => ['BUY','SELL'].includes(w.side) && ['INVALIDATED','DIRECTION_CHANGED'].includes(w.maturity?.status);
+  const pathText = s => s+' → '+(s==='SELL'?'BUY':'SELL');
+  function label(event,dir) {
+    if(event.kind==='H1 OPPOSITE' && ['BUY','SELL'].includes(dir))return 'H1 direction changed: '+pathText(dir);
+    if(event.kind==='OPPOSITE')return 'M15 opposite breakout, H1 pending';
     return [names[event.kind] || event.kind, event.actual, event.tier && 'R12 '+event.tier].filter(Boolean).join(' · ');
   }
   const reasons = {
@@ -78,15 +82,15 @@
         top.append(pick);
       }
       const info = $('div',null,'as-info');
-      info.append($('b',side(watch.side),'as-'+watch.side),$('span',stamp(watch.at)+' EAT'),
+      info.append($('b',(changed(watch)?'Original ':'')+side(watch.side),'as-'+watch.side),$('span',stamp(watch.at)+' EAT'),
         $('span','H1 box  '+price(watch.low)+' – '+price(watch.high)));
       if (watch.ema) info.append($('span','EMA '+watch.ema.join('/'),'as-muted'));
       panel.append(info);
       const age = watch.maturity;
       if (age && Number.isSafeInteger(age.bars) && age.bars>=0) {
-        const closed = ['CONFIRMED','INVALIDATED','RESOLVED'].includes(age.status);
+        const closed = ['CONFIRMED','DIRECTION_CHANGED','INVALIDATED','RESOLVED'].includes(age.status);
         const text = [closed?'Age at resolution':'Watch age',age.bars+' closed H1 '+(age.bars===1?'bar':'bars'),
-                      closed?age.status:age.stage,age.flag,age.partial?'Partial lower-timeframe data':''].filter(Boolean);
+                      changed(watch)?'H1 direction changed: '+pathText(watch.side):closed?age.status:age.stage,age.flag,age.partial?'Partial lower-timeframe data':''].filter(Boolean);
         panel.append($('p',text.join(' | '),age.flag==='CAUTION'?'as-alert':'as-muted'));
       }
       const reason = [watch.comparison && 'Historical comparison only.', reasons[watch.reason]].filter(Boolean).join(' ');
@@ -94,8 +98,8 @@
       const line = $('ol',null,'as-path');
       for (const ev of [{kind:'WATCH',price:watch.price,at:watch.at},...watch.events]) {
         const li=$('li');
-        const caution=/FAILURE|NOT SUSTAINED|WEAKENING|WARNING|OPPOSITE|FADED/.test(ev.kind);
-        li.append($('span',stamp(ev.at)+' EAT','as-muted'),$('strong',label(ev),caution?'as-alert':''),$('span',price(ev.price)));
+        const caution=ev.kind!=='H1 OPPOSITE' && /FAILURE|NOT SUSTAINED|WEAKENING|WARNING|OPPOSITE|FADED/.test(ev.kind);
+        li.append($('span',stamp(ev.at)+' EAT','as-muted'),$('strong',label(ev,watch.side),caution?'as-alert':''),$('span',price(ev.price)));
         if (ev.tier && ev.atr>0) li.append($('span','Spread '+ev.spread+' / '+ev.atr+' pts · '+(100*ev.spread/ev.atr).toFixed(1)+'% of M5 ATR','as-muted'));
         line.append(li);
       }
@@ -111,7 +115,7 @@
         const a=$('a');
         a.href=(market==='XAUUSD'?'index':market.toLowerCase())+'.html?watch='+watch;
         a.append($('strong',market+' ↗'),$('span',side(dir),'as-'+dir),
-          $('span',label({kind,actual})), $('span',stamp(at)+' EAT'+(partial?' · Partial':''),'as-muted'));
+          $('span',label({kind,actual},dir)), $('span',stamp(at)+' EAT'+(partial?' · Partial':''),'as-muted'));
         grid.append(a);
       }
       list.append(grid);
