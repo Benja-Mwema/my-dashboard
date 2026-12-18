@@ -142,6 +142,18 @@ def export(root, symbols, now=None):
 def attach(files,root,symbols):
     """Enrich existing revision documents only. Candles and hashes stay intact."""
     signals = export(root,symbols)
+    # A missing maturity view must never suppress the original signals.
+    if any(rec["watches"] for rec in signals.values()):
+        try:
+            from runpy import run_path
+            helper = root / "cluster_email" / "watch_maturity.py"
+            if not helper.is_file():
+                from pathlib import Path
+                helper = Path(__file__).with_name("watch_maturity.py")
+            health = json.loads((root/"forward_four_v1/health.json").read_bytes())
+            run_path(str(helper))["enrich"](signals,health)
+        except Exception:
+            pass
     changes = {}
     summary = []
     for s,d in signals.items():

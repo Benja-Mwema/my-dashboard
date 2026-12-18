@@ -82,6 +82,13 @@
         $('span','H1 box  '+price(watch.low)+' – '+price(watch.high)));
       if (watch.ema) info.append($('span','EMA '+watch.ema.join('/'),'as-muted'));
       panel.append(info);
+      const age = watch.maturity;
+      if (age && Number.isSafeInteger(age.bars) && age.bars>=0) {
+        const closed = ['CONFIRMED','INVALIDATED','RESOLVED'].includes(age.status);
+        const text = [closed?'Age at resolution':'Watch age',age.bars+' closed H1 '+(age.bars===1?'bar':'bars'),
+                      closed?age.status:age.stage,age.flag,age.partial?'Partial lower-timeframe data':''].filter(Boolean);
+        panel.append($('p',text.join(' | '),age.flag==='CAUTION'?'as-alert':'as-muted'));
+      }
       const reason = [watch.comparison && 'Historical comparison only.', reasons[watch.reason]].filter(Boolean).join(' ');
       if (reason) panel.append($('p',reason,'as-muted'));
       const line = $('ol',null,'as-path');

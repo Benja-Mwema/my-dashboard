@@ -143,13 +143,33 @@ function spark(d){
  const p=d.prices,lo=Math.min(...p),hi=Math.max(...p),t=p.map((a,i)=>i*3.5+','+(27-23*(a-lo)/(hi-lo||1))).join(' '),color=ink[change(d)>=0?0:1];
  return `<svg viewBox="0 0 67 31" aria-hidden="true"><polygon points="0,31 ${t} 66.5,31" fill="${color}" opacity=".075"/><polyline points="${t}" fill="none" stroke="${color}" stroke-width="1.55" stroke-linejoin="round"/></svg>`
 }
+function ageView(w) {
+ const a=w?.maturity;
+ if(!a || !Number.isSafeInteger(a.bars) || a.bars<0 ||
+    !['FRESH','DEVELOPING','AGING','EXTENDED'].includes(a.stage) ||
+    !['PENDING','OPEN','CONFIRMED','INVALIDATED','RESOLVED'].includes(a.status))return null;
+ const closed=['CONFIRMED','INVALIDATED','RESOLVED'].includes(a.status);
+ const flag=!closed && ['CAUTION','RECOVERED'].includes(a.flag)?a.flag:'';
+ const badge=closed?a.status:flag||a.stage;
+ const color=badge==='CAUTION'||badge==='AGING'?'gold':badge==='INVALIDATED'?'down':
+  ['RECOVERED','CONFIRMED'].includes(badge)?'up':'muted';
+ const label=a.bars+' closed H1 '+(a.bars===1?'bar':'bars');
+ let detail=closed?'Age at resolution':a.status==='PENDING'?'Direction pending':'Watch age';
+ const reason=flag==='CAUTION'?'Two H1 closes and shorter candles showed weakness. Review only.':
+ flag==='RECOVERED'?'H1 returned to the midpoint or better. Caution cleared.':'';
+ return {badge,color,html:'<div class="between wrap"><small>'+detail+' &middot; '+label+'</small><b class="'+color+'">'+badge+'</b></div>'+
+ (reason?'<div class="next">'+a.stage+' &middot; '+reason+'</div>':'')+
+ (a.partial?'<div class="next">Partial lower-timeframe data. No new caution evaluated.</div>':'')};
+}
 function marketList(){
  const found=keys.filter(i=>(filter==='All'||filter==='Watches'&&D[i].m.watches.length||filter==='Gaps'&&gaps(D[i]).length)&&D[i].s.includes($('find').value.trim().toUpperCase()));
  $('filter').innerHTML=['All','Watches','Gaps'].map(t=>`<button class="${filter===t?'on':''}" data-filter="${t}">${t}</button>`).join('');
  $('n').textContent=found.length+' / '+keys.length;
  $('symbols').innerHTML=found.map(i=>{
  let d=D[i],w=d.m.watches[0],sub=gaps(d).length?'Check feed':w?w.side==='WAIT'?'Pending':w.side+' Watch':d.tf;
- return `<button data-market="${i}" class="instrument ${i===k?'on':''}"><div><b>${d.s}</b><span class="${gaps(d).length?'gold':w?w.side:'muted'}">${sub}</span></div>${spark(d)}<div><b>${fmt(d.b,d.s)}</b><span class="${shade(d)}">${pct(d)}</span></div></button>`
+ const age=ageView(w);
+ if(age && !gaps(d).length)sub=(w.side==='WAIT'?'':w.side+' ')+age.badge;
+ return `<button data-market="${i}" class="instrument ${i===k?'on':''}"><div><b>${d.s}</b><span class="${gaps(d).length?'gold':age?age.color:w?w.side:'muted'}">${sub}</span></div>${spark(d)}<div><b>${fmt(d.b,d.s)}</b><span class="${shade(d)}">${pct(d)}</span></div></button>`
  }).join('')||'<p class="empty">No matches. Try another symbol or filter.</p>';
 }
 const nativeKeys=['xagusd','audjpy','sp500','uk100'];
@@ -172,6 +192,7 @@ function render(){
  $('hero').innerHTML=`<div class="hero line"><div class="between wrap"><div class="row"><h1>${d.s}</h1><span class="tag neutral">${d.tf}</span></div><a class="outline" target="_blank" rel="noopener" href="${live}history/${filename}.html${w?'?watch='+w.at:''}">Research & replay ↗</a></div>
  <div class="between wrap"><div><small>Bid · ${eat(d.t)} EAT</small><div class="row"><div class="quote">${fmt(d.b)}</div><b class="${shade(d)}">${pct(d)}</b></div></div><div class="stats"><div><small>Ask</small><b>${fmt(d.a)}</b></div><div><small>Last close</small><b>${fmt(last(d))}</b></div><div><small>Spread</small><b>${Number.isFinite(d.a)&&Number.isFinite(d.b)?Math.round((d.a-d.b)*10**dig(d.s)):'—'} pts</b></div></div></div></div>${gaps(d).length?'<div class="alert">'+gaps(d).join(' · ')+'. Check Data health before using these observations.'+'</div>':''}`;
  $('watch').innerHTML=`<div class="between wrap"><h2>Watch detail</h2>${tag(w)}</div>`+(w?`<select id="selectWatch" aria-label="Watch start in EAT">${ws.map((v,i)=>`<option value="${i}" ${sel===i?'selected':''}>${full(v.at)} EAT · ${v.side==='WAIT'?'Pending':v.side}</option>`).join('')}</select>
+ ${ageView(w)?.html || (k==='gbpusd'?'':'<small class="muted">Watch age unavailable</small>')}
  <p class="next">${reason[w.reason]||(nativeKeys.includes(k)?'Direction and boundaries come from the '+d.s+' H1 monitor.':'See the original model record for this Watch.')}</p>
  <div class="micro">H1 cluster · ${w.ema?'EMA '+w.ema.join('/'):'Boundaries'}</div>
  <div class="between"><small>Bid vs Watch box</small><b class="gold">${!Number.isFinite(d.b)?'Unavailable':d.b>w.high?'Above':d.b<w.low?'Below':'Inside'}</b></div>
