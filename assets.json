@@ -283,10 +283,10 @@
       "snapshot": "usdchf-data.json",
       "model_version": "FX_H1_EMA_CROSS_V0_2",
       "model_label": "Rejected configuration \u00b7 historical comparison only",
-      "status": "published",
+      "status": "paused",
       "pip": 0.0001,
       "module_page": "usdchf.html",
-      "email_enabled": true
+      "email_enabled": false
     },
     {
       "symbol": "USDJPY.pro",
