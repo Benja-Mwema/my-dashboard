@@ -92,7 +92,7 @@
         if (ev.tier && ev.atr>0) li.append($('span','Spread '+ev.spread+' / '+ev.atr+' pts · '+(100*ev.spread/ev.atr).toFixed(1)+'% of M5 ATR','as-muted'));
         line.append(li);
       }
-      panel.append(line,$('p',precision?'Up to four Watches in 48 hours. H1 results track the breakout. '+s+' is monitored for advisories only.':'Up to four Watches in 48 hours. H1 results track the breakout. The entry model qualifies separately.','as-muted'));
+      panel.append(line,$('p',precision?'Watches from the last 48 hours. H1 results track the breakout. '+s+' is monitored for advisories only.':'Watches from the last 48 hours. H1 results track the breakout. The entry model qualifies separately.','as-muted'));
     }
     if (d.overview?.length) {
       const list=$('details');

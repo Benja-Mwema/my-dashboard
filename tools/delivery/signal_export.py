@@ -113,23 +113,29 @@ def export(root, symbols, now=None):
     except Exception:
         problem("Follow-up")
 
-    try:
-        db = root/"advisory_22_v1/advisory.sqlite"
-        query = """select symbol,side,w,at,price,spread,atr,tier from tickets
-                   where status='accepted' and w>=? order by at"""
-        for s,side,t,at,price,spread,atr,tier in rows(db,query,(cutoff,)):
-            w = grouped.get((s,t,side))
-            if not w or s=="XAUUSD" or tier not in TIERS or at<t or w["at"]+at-t>now:
-                continue
-            w["events"].append(dict(at=w["at"]+at-t,kind="R10 QUALIFIED",tier=tier,
-                                    price=number(price),spread=number(spread),atr=number(atr)))
-    except Exception:
-        problem("R10/R12",[s for s in data if s!="XAUUSD"])
+    # Independent gold and multi-market workers own mutually exclusive tickets.
+    query = """select symbol,side,w,at,price,spread,atr,tier from tickets
+               where status='accepted' and w>=? order by at"""
+    for folder, gold in (("advisory_gold_v1", True), ("advisory_22_v1", False)):
+        affected = [s for s in data if (s=="XAUUSD")==gold]
+        if not affected:
+            continue
+        try:
+            db = root/folder/"advisory.sqlite"
+            for s,side,t,at,price,spread,atr,tier in rows(db,query,(cutoff,)):
+                if s not in affected:
+                    continue
+                w = grouped.get((s,t,side))
+                if not w or tier not in TIERS or at<t or w["at"]+at-t>now:
+                    continue
+                w["events"].append(dict(at=w["at"]+at-t,kind="R10 QUALIFIED",tier=tier,
+                                         price=number(price),spread=number(spread),atr=number(atr)))
+        except Exception:
+            problem("R10/R12",affected)
 
     for (s,t,side),w in sorted(grouped.items(),key=lambda item:-item[1]["at"]):
         w["events"].sort(key=lambda e:e["at"])
-        if len(data[s]["watches"])<4:
-            data[s]["watches"].append(w)
+        data[s]["watches"].append(w)
     return data
 
 

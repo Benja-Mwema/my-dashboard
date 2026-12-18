@@ -170,7 +170,7 @@ def main():
         # A base URL keeps existing scripts, downloads and dataset links at their original paths.
         original = re.sub(r"<head(\s[^>]*)?>", lambda m: m[0] + f'<base href="../"><link rel="stylesheet" href="signals.css?v=sig1"><script src="signals.js?v=sig1" defer></script><script src="delivery.js?v=sig1" data-market="{key}" defer></script>', original, count=1, flags=re.I)
         original = re.sub(r'src="([\w-]+\.js)(?:\?[^"]*)?"', r'src="\1?v=sig1"', original)
-        original = original.replace("aurum-ui-v1.js?v=sig1", "aurum-ui-v1.js?v=scope17").replace("signals.js?v=sig1", "signals.js?v=native19")
+        original = original.replace("aurum-ui-v1.js?v=sig1", "aurum-ui-v1.js?v=scope17").replace("signals.js?v=sig1", "signals.js?v=sync48")
         (history / page).write_text(original, encoding="utf-8")
         (OUTPUT / page).write_text(template.substitute(
             symbol=escape(symbol), key=escape(key), label=escape(asset["model_label"]),
