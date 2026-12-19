@@ -94,7 +94,7 @@ async function refresh(force=false){
   }
   const resp=await liveGet('live/gold.json',Math.floor(Date.now()/60000),null,pin);
   const data=(await resp.json()).monitor;
-  if(data?.version!==1 || keys.length!==17 || !nativeKeys.every(key=>registry[key]))throw Error('Missing publication');
+  if(data?.version!==1 || keys.length!==22 || !nativeKeys.every(key=>registry[key]))throw Error('Missing publication');
   const next=Object.fromEntries(keys.map(key=>[key,validate(key,data.markets[key])]));
   const latest=Math.max(...Object.values(next).map(d=>Date.parse(d.t)).filter(Number.isFinite));
   if(!Number.isFinite(latest)||latest<revisionTime)throw Error('Older publication');
@@ -120,7 +120,7 @@ const $=id=>document.getElementById(id),keys=Object.keys(registry),live='./',col
 let k=asset,filter='All',tab='Monitor',sel=0,N=48,tog=[true,true,true,true],idx=null,listpick='all';
 const paths=['M3 4v16M9 10v8M15 2v17M21 8v14M1 9h4v6H1zM7 12h4v4H7zM13 5h4v8h-4zM19 13h4v5h-4z','M7 5h14M7 12h14M7 19h14M2 5h1M2 12h1M2 19h1','M1 12h5l3-9 5 18 3-9h6'];
 const icon=i=>`<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[i]}"/></svg>`;
-const dig=s=>s==='XAGUSD'||s.endsWith('JPY')?3:['XAUUSD','XAUEUR'].includes(s)?2:/\d/.test(s)?1:5;
+const dig=s=>s==='XAGUSD'||s.endsWith('JPY')?3:['XAUUSD','XAUEUR','AEX25'].includes(s)?2:/\d/.test(s)?1:5;
 const fmt=(n,s=D[k].s)=>Number.isFinite(n)?n.toLocaleString('en-US',{minimumFractionDigits:dig(s),maximumFractionDigits:dig(s)}):'—';
 const dt=(n,h=3)=>new Date((n+h*3600)*1000).toISOString(),clock=n=>dt(n).slice(11,16),date=n=>broker(n+10800).slice(0,6),full=n=>date(n)+' · '+clock(n);
 const watch=()=>D[k].m.watches[sel],last=d=>d.prices.at(-1),change=d=>100*(d.b/last(d)-1),pct=d=>!Number.isFinite(d.b)||!last(d)?'—':(change(d)>0?'+':'')+change(d).toFixed(2)+'%',shade=d=>change(d)>=0?'up':'down',number=(v,x)=>`<div class="statline"><span>${v}</span><b>${x}</b></div>`;
@@ -194,7 +194,7 @@ function marketList(){
  return `<button data-market="${i}" class="instrument ${i===k?'on':''}"><div><b>${d.s}</b><span class="${gaps(d).length?'gold':age?age.color:w?w.side:'muted'}">${sub}</span></div>${spark(d)}<div><b>${fmt(d.b,d.s)}</b><span class="${shade(d)}">${pct(d)}</span></div></button>`
  }).join('')||'<p class="empty">No matches. Try another symbol or filter.</p>';
 }
-const nativeKeys=['xagusd','audjpy','sp500','uk100'];
+const nativeKeys=['xagusd','audjpy','sp500','uk100','aex25','esp35','esx50','hsi50','smi20'];
 function nativePanel(d){
  const market=k==='xagusd'?'Silver':d.s;
  const z=d.structure;

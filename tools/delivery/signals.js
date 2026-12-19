@@ -11,7 +11,7 @@
     timeZone:'Africa/Kampala', day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit', hourCycle:'h23'
   });
   const stamp = t => time.format(t*1000).replace(',','');
-  const precision = ({xagusd:3,audjpy:3,sp500:1,uk100:1})[document.querySelector('script[data-market]')?.dataset.market];
+  const precision = ({xagusd:3,audjpy:3,sp500:1,uk100:1,aex25:2,esp35:1,esx50:1,hsi50:1,smi20:1})[document.querySelector('script[data-market]')?.dataset.market];
   const price = n => Number.isFinite(n) && precision ? n.toFixed(precision) : Number.isFinite(n) ? n.toLocaleString('en-US',{maximumFractionDigits:8}) : '—';
   const side = d => d==='WAIT' ? 'Direction pending' : d+' Watch';
   const names = {

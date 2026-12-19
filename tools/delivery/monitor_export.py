@@ -47,7 +47,7 @@ def project(files, ctx, published, root, updates):
             recent=r['recent'], recentHash=r['recentHash'], tail=r['tail'],count=r['count'],
             m={k:v for k,v in sig.items() if k!='overview'},
             state=current.get('state'), order=current.get('ema_order'), direction=current.get('direction'))
-        if key in ('xagusd','audjpy','sp500','uk100'):
+        if key in ('xagusd','audjpy','sp500','uk100','aex25','esp35','esx50','hsi50','smi20'):
             board[key]['structure'] = m.get('structure')
     # Reuse the root instrument manifest. No extra scheduled file or network poll.
     primary = json.loads(files['live/gold.json'])
