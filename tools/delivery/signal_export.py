@@ -210,9 +210,36 @@ def export(root, symbols, now=None):
     return data
 
 
+def nas_protection(root, now):
+    """Isolated NAS100 overlay. Keep the Watch and confirmation records intact."""
+    try:
+        doc = json.loads((root/"nas100_protect_v1"/"health.json").read_bytes())
+        checked, status = doc["checked"], doc["status"]
+        if not (0 <= now-checked <= 180):
+            return None
+        state = ("closed" if status=="CLOSED" else "paused" if status=="paused" else
+                 "ready" if status in ("accepted","monitoring","duplicate","no qualifying breakout","outside window","expired") else "hold")
+        items = []
+        for a in doc["alerts"][:6]:
+            if (a["symbol"] != "NAS100" or a["side"] not in ("BUY","SELL") or a["stage"] not in (1,2)
+                or not now-172800 <= a["at"] <= checked or not 300 <= a["at"]-a["start"] <= 3300
+                or not 0 < a["watch"] < a["start"] or not 2 <= len(set(a["levels"])) <= 25
+                or any(type(x) not in (float,int) or not 0 < x < 1e9
+                       for x in [a["ema"],a["price"],*a["levels"]])):
+                continue
+            items.append({k:a[k] for k in ("start","watch","at","side","stage","price","ema","levels")})
+        return dict(checked=checked,state=state,alerts=items)
+    except Exception:
+        return None
+
+
 def attach(files,root,symbols):
     """Enrich existing revision documents only. Candles and hashes stay intact."""
     signals = export(root,symbols)
+    if "NAS100" in signals:
+        advisory = nas_protection(root, int(time.time()))
+        if advisory is not None:
+            signals["NAS100"]["protection"] = advisory
     # A missing maturity view must never suppress the original signals.
     if any(rec["watches"] for rec in signals.values()):
         try:

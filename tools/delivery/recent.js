@@ -236,11 +236,43 @@ function nativePanel(d){
   '<p class="next">'+(gaps(d).length?'Check feed health before using these readings.':pctWidth<=25?'Within the cluster width limit. Check the Watch record for direction.':'Above the cluster width limit.')+' Only recorded alerts appear in the timeline.</p>'+
   '<div style="margin-top:12px"><a href="history/'+k+'.html">Explore '+market+' history ↗</a></div>';
 }
+function protectionCard(d){
+ if(k!=='nas100'||d.s!=='NAS100')return;
+ const p=d.m.protection;
+ const box=document.createElement('div');
+ box.id='nasProtection';
+ box.className='pad';
+ box.setAttribute('role','status');
+ const line=(tag,txt,cls='')=>{
+   const el=document.createElement(tag);el.className=cls;el.textContent=txt;box.append(el);
+ };
+ line('h2','NAS100 protection · M5 / M30 EMA20');
+ if(!p||!Number.isFinite(p.checked)||!Array.isArray(p.alerts)){
+   line('div','Advisory feed unavailable','muted');
+ }else{
+   const late=failed||age(p.checked*1000);
+   const status=late?'Delayed':p.state==='closed'?'Market closed':p.state==='ready'?'Monitoring':p.state==='paused'?'Paused':'Check feed';
+   line('div',status+' · '+full(p.checked)+' EAT','muted');
+   if(!p.alerts.length&&p.state==='ready'&&!late)line('div','No warnings recorded in the last 48 hours.');
+   for(const e of p.alerts){
+     if(![1,2].includes(e.stage)||!['BUY','SELL'].includes(e.side)||![e.start,e.at,e.price,e.ema,e.watch].every(Number.isFinite)||!Array.isArray(e.levels)||!e.levels.every(Number.isFinite))continue;
+     const old=Date.now()>=(e.start+3600)*1000||late||p.state!=='ready';
+     line('div',(old?'Recorded · ':'')+e.side+' · '+(e.stage===2?'Strong protection warning':'Protection warning')+' · '+full(e.at)+' EAT',old?'muted':'alert');
+     line('div','Watch '+full(e.watch)+' · Breakout '+full(e.start)+' EAT');
+     line('div','Crossed levels '+e.levels.map(x=>fmt(x)).join(' / '));
+     line('div',(e.stage===2?'Two consecutive M5 closes':'One M5 close')+' lost all levels and closed '+(e.side==='BUY'?'below':'above')+' the M30 EMA20.');
+     line('div','M5 '+fmt(e.price)+' · EMA20 '+e.ema.toFixed(4)+' · H1 check '+full(e.start+3600)+' EAT','muted');
+   }
+   if(p.alerts.length)line('div','Advisory only. Breakout status and direction remain unchanged.');
+ }
+ $('hero').append(box);
+}
 function render(){
  let d=D[k],w=watch(),a=w?.events.find(x=>x.tier),ws=d.m.watches,filename=k==='gold'?'index':k;
  mobileMarkets();marketList();
  $('hero').innerHTML=`<div class="hero line"><div class="between wrap"><div class="row"><h1>${d.s}</h1><span class="tag neutral">${d.tf}</span></div><a class="outline" target="_blank" rel="noopener" href="${live}history/${filename}.html${w?'?watch='+w.at:''}">Research & replay ↗</a></div>
  <div class="between wrap"><div><small>Bid · ${eat(d.t)} EAT</small><div class="row"><div class="quote">${fmt(d.b)}</div><b class="${shade(d)}">${pct(d)}</b></div></div><div class="stats"><div><small>Ask</small><b>${fmt(d.a)}</b></div><div><small>Last close</small><b>${fmt(last(d))}</b></div><div><small>Spread</small><b>${Number.isFinite(d.a)&&Number.isFinite(d.b)?Math.round((d.a-d.b)*10**dig(d.s)):'—'} pts</b></div></div></div></div>${gaps(d).length?'<div class="alert">'+gaps(d).join(' · ')+'. Check Data health before using these observations.'+'</div>':''}`;
+ protectionCard(d);
  $('watch').innerHTML=`<div class="between wrap"><h2>Watch detail</h2>${tag(w)}</div>`+(w?`<select id="selectWatch" aria-label="Watch start in EAT">${ws.map((v,i)=>`<option value="${i}" ${sel===i?'selected':''}>${full(v.at)} EAT · ${gbpStatus(v)||(v.side==='WAIT'?'Pending':v.side)}</option>`).join('')}</select>
  ${ageView(w)?.html || (k==='gbpusd'?'':'<small class="muted">Watch age unavailable</small>')}
  <p class="next">${reason[w.reason]||(nativeKeys.includes(k)?'Direction and boundaries come from the '+d.s+' H1 monitor.':'See the original model record for this Watch.')}</p>
@@ -348,6 +380,11 @@ $('find').oninput=marketList;
 $('refresh').onclick=()=>refresh(true);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){stamp();refresh()}});
 setInterval(()=>refresh(),api.interval);
+setInterval(()=>{
+ if(!document.hidden&&k==='nas100'&&D[k]&&$('nasProtection')){
+   $('nasProtection').remove();protectionCard(D[k]);
+ }
+},30000);
 setInterval(()=>{if(!document.hidden&&activeRef&&age(revisionTime))stamp()},60000);
 refresh(true);
 new ResizeObserver(()=>chart()).observe($('plot'));
