@@ -24,21 +24,45 @@ def number(n):
     return n
 
 
+def await_gbp_close(root, view, clock=time.time, sleep=time.sleep):
+    """Only the live publisher waits for the hourly :02 pass, bounded and fail-open."""
+    if view.get("state")!="VERIFIED_NATIVE_CONTEXT":
+        return
+    now=clock()
+    tick=view.get("tick_native") or 0
+    offset=round((tick-now)/3600)*3600
+    if offset not in (7200,10800) or abs(tick-offset-now)>120:
+        return
+    closed=int(tick//3600)*3600
+    deadline=min(closed-offset+165,now+105)
+    db=root.parent/"email_alerts/aurum_clusters/delivery.sqlite"
+    for _ in range(54):
+        if clock()>=deadline:
+            break
+        status=rows(db, """select closed_through,
+               (select status from outbox where symbol='GBPUSD.pro' and at=?)
+               from cursor where symbol='GBPUSD.pro'""",(closed,))
+        if not status or (status[0][0]>=closed and status[0][1] not in ('pending','sending')):
+            return
+        sleep(min(2,max(0,deadline-clock())))
+
+
 def export(root, symbols, now=None):
     now = int(now or time.time())
     # Source event times are broker wall labels. Apply the recorded offset once.
     cutoff = now - 48 * 3600
     data = {s: dict(symbol=s, watches=[], missing=[]) for s in symbols}
     grouped = {}
+    gbp_boxes, gbp_confirmations = {}, {}
     def problem(part, affected=None):
         for s in affected or data:
             if s in data and part not in data[s]["missing"]:
                 data[s]["missing"].append(part)
 
-    def watch(s, t, side, lo, hi, off):
+    def watch(s, t, side, lo, hi, off, recent_update=False):
         if s not in data or side not in ("BUY","SELL","WAIT") or off not in (7200,10800):
             return
-        if type(t) != int or not cutoff <= t-off <= now or number(lo) > number(hi):
+        if type(t) != int or t-off>now or (not recent_update and t-off<cutoff) or number(lo) > number(hi):
             return
         key = (s,t,side)
         if key not in grouped:
@@ -48,6 +72,43 @@ def export(root, symbols, now=None):
             problem("Watch identity", [s])
             return
         return w
+
+    def gbp_record(e):
+        # The same accepted decision drives the first dashboard revision and email.
+        event, off = e["at"], e["offset"]
+        if off not in (7200,10800) or not cutoff<=event-off<=now:
+            return
+        def box(u):
+            start=u["formed_at"]
+            if type(start)!=int or start>event:
+                raise ValueError("GBPUSD formation")
+            w=gbp_boxes.get(start)
+            if w is None:
+                w=watch("GBPUSD",start,"WAIT",u["low"],u["high"],off,True)
+                w.update(reason="gbp_pending",ema=[10,20,50])
+                gbp_boxes[start]=w
+            if (w["low"],w["high"])!=(u["low"],u["high"]):
+                raise ValueError("GBPUSD boundaries")
+            return w
+        for u in e.get("gbp_updates",[]):
+            w=box(u)
+            if u["kind"]=="WATCH":
+                w["price"]=number(u["price"])
+            elif u["kind"] in ("BREAKOUT","DIRECTION CHANGE","EMA CROSS") and u["side"] in ("BUY","SELL"):
+                w["events"].append(dict(at=event-off, kind=u["kind"],
+                                        actual=u["side"],price=number(u["price"])))
+        if "crossed_at" in e:
+            side=e["watch"]["side"]
+            if side not in ("BUY","SELL") or not e["formed_at"]<=e["crossed_at"]<=event:
+                raise ValueError("GBPUSD confirmation")
+            w=box(e)
+            cross=e["crossed_at"]-off
+            if cross>=cutoff and not any(x["kind"]=="EMA CROSS" and x["at"]==cross for x in w["events"]):
+                w["events"].append(dict(at=cross,kind="EMA CROSS",actual=side))
+            w.update(side=side,reason="ema_cross_and_box")
+            w["events"].append(dict(at=event-off,kind="H1 CONFIRMED",actual=side,
+                                    price=number(e["confirmation_close"])))
+            gbp_confirmations[(event,side)]=w
 
     try:
         h = json.loads((root/"forward_four_v1/health.json").read_bytes())
@@ -66,6 +127,12 @@ def export(root, symbols, now=None):
             e = json.loads(raw)
             s, suffix = e["symbol"].split(".", 1)
             if suffix != "pro" or s not in data:
+                continue
+            if s=="GBPUSD" and (e.get("gbp_updates") or "crossed_at" in e):
+                try:
+                    gbp_record(e)
+                except (KeyError,TypeError,ValueError,AttributeError):
+                    problem("Watch",[s])
                 continue
             info = e.get("watch") or {}
             w = watch(s,e["at"],info.get("side","WAIT"),e["low"],e["high"],e["offset"])
@@ -100,7 +167,10 @@ def export(root, symbols, now=None):
                 continue
             if at<t or off not in (7200,10800) or at-off>now:
                 continue
-            w = watch(s,t,side,e["low"],e["high"],off)
+            w = gbp_confirmations.get((t,side)) if s=="GBPUSD" else None
+            if w and kind in ("WATCH","H1 CONFIRMED"):
+                continue
+            w = w or watch(s,t,side,e["low"],e["high"],off)
             if not w:
                 continue
             if kind=="WATCH":
@@ -125,7 +195,8 @@ def export(root, symbols, now=None):
             for s,side,t,at,price,spread,atr,tier in rows(db,query,(cutoff,)):
                 if s not in affected:
                     continue
-                w = grouped.get((s,t,side))
+                w = gbp_confirmations.get((t,side)) if s=="GBPUSD" else None
+                w = w or grouped.get((s,t,side))
                 if not w or tier not in TIERS or at<t or w["at"]+at-t>now:
                     continue
                 w["events"].append(dict(at=w["at"]+at-t,kind="R10 QUALIFIED",tier=tier,

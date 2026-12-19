@@ -124,19 +124,32 @@ const dig=s=>s==='XAGUSD'||s.endsWith('JPY')?3:['XAUUSD','XAUEUR'].includes(s)?2
 const fmt=(n,s=D[k].s)=>Number.isFinite(n)?n.toLocaleString('en-US',{minimumFractionDigits:dig(s),maximumFractionDigits:dig(s)}):'—';
 const dt=(n,h=3)=>new Date((n+h*3600)*1000).toISOString(),clock=n=>dt(n).slice(11,16),date=n=>broker(n+10800).slice(0,6),full=n=>date(n)+' · '+clock(n);
 const watch=()=>D[k].m.watches[sel],last=d=>d.prices.at(-1),change=d=>100*(d.b/last(d)-1),pct=d=>!Number.isFinite(d.b)||!last(d)?'—':(change(d)>0?'+':'')+change(d).toFixed(2)+'%',shade=d=>change(d)>=0?'up':'down',number=(v,x)=>`<div class="statline"><span>${v}</span><b>${x}</b></div>`;
-const tag=w=>w?`<span class="tag ${w.side}">${w.side==='WAIT'?'Direction pending':(changed(w)?'Original ':'')+w.side+' Watch'}</span>`:'<span class="tag neutral">No Watch</span>';
+const gbpStatus=w=>{
+ if(w?.reason==='ema_cross_and_box')return w.side+' confirmed';
+ if(w?.reason!=='gbp_pending')return '';
+ const last=w.events.at(-1);
+ return last?.actual?last.actual+' · H1 pending':'Watch · H1 pending';
+};
+const tag=w=>w?`<span class="tag ${w.side}">${gbpStatus(w)||(w.side==='WAIT'?'Direction pending':(changed(w)?'Original ':'')+w.side+' Watch')}</span>`:'<span class="tag neutral">No Watch</span>';
 const labels={'WATCH':'Watch opened','EARLY QUALIFIED M5':'M5 qualified','QUALIFIED M15':'M15 qualified','R10 QUALIFIED':'R10 qualified','H1 CONFIRMED':'H1 breakout confirmed','SUSTAINED':'H1 sustained','NOT SUSTAINED':'H1 not sustained','WEAKENING':'M15 weakening','SECOND FAILURE':'Second failed push','RETAINED':'M15 breakout held'};
 const opposite=s=>s==='SELL'?'BUY':s==='BUY'?'SELL':'';
 const changed=w=>opposite(w?.side) && ['DIRECTION_CHANGED','INVALIDATED'].includes(w?.maturity?.status);
 const pathText=s=>s+' → '+opposite(s);
 const title=(e,w)=>{
+ if(w?.reason==='ema_cross_and_box'||w?.reason==='gbp_pending'){
+  if(e.kind==='WATCH')return 'H1 box formed';
+  if(e.kind==='EMA CROSS')return 'EMA10/20 crossover · '+e.actual;
+  if(e.kind==='BREAKOUT')return e.actual+' breakout';
+  if(e.kind==='DIRECTION CHANGE')return 'Breakout changed to '+e.actual;
+  if(e.kind==='H1 CONFIRMED')return 'H1 confirmed · '+w.side;
+ }
  if(e.kind==='H1 OPPOSITE' && opposite(w?.side))return 'H1 direction changed: '+pathText(w.side);
  if(e.kind==='OPPOSITE')return 'M15 opposite breakout, H1 pending';
  if(['SUSTAINED','NOT SUSTAINED'].includes(e.kind) && ['BUY','SELL'].includes(e.actual))return e.actual+' '+e.kind.toLowerCase();
  return labels[e.kind]||e.kind;
 };
-const cls=e=>e.kind==='H1 OPPOSITE'?'gold':/FAILURE|WEAKENING|NOT SUSTAINED|OPPOSITE/.test(e.kind)?'down':e.kind==='WATCH'||e.tier?'gold':'up';
-const reason={rising:'H1 closed above EMA10 and EMA20. Both averages rose.',falling:'H1 closed below EMA10 and EMA20. Both averages fell.',model_pending:'An H1 cluster formed. Direction is still pending.',model_direction:'The H1 model assigned the Watch direction.',mixed:'The H1 close and EMA slopes gave mixed readings.'};
+const cls=e=>['BREAKOUT','DIRECTION CHANGE','EMA CROSS','H1 OPPOSITE'].includes(e.kind)?'gold':/FAILURE|WEAKENING|NOT SUSTAINED|OPPOSITE/.test(e.kind)?'down':e.kind==='WATCH'||e.tier?'gold':'up';
+const reason={gbp_pending:'H1 confirmation pending. EMA10 must cross EMA20 and the H1 close must be beyond the matching boundary.',ema_cross_and_box:'H1 crossover and breakout confirmed. M30 E1 evaluates entry separately.',rising:'H1 closed above EMA10 and EMA20. Both averages rose.',falling:'H1 closed below EMA10 and EMA20. Both averages fell.',model_pending:'An H1 cluster formed. Direction is still pending.',model_direction:'The H1 model assigned the Watch direction.',mixed:'The H1 close and EMA slopes gave mixed readings.'};
 const events=w=>[{at:w.at,kind:'WATCH',price:w.price},...w.events];
 let log=[];
 const collect=()=>keys.flatMap(key=>D[key].m.watches.flatMap((w,j)=>events(w).map(e=>({key,j,w,e})))).sort((a,b)=>b.e.at-a.e.at);
@@ -176,6 +189,7 @@ function marketList(){
  $('symbols').innerHTML=found.map(i=>{
  let d=D[i],w=d.m.watches[0],sub=gaps(d).length?'Check feed':w?w.side==='WAIT'?'Pending':w.side+' Watch':d.tf;
  const age=ageView(w);
+ if(!gaps(d).length && gbpStatus(w))sub=gbpStatus(w);
  if(age && !gaps(d).length)sub=changed(w)?age.badge:(w.side==='WAIT'?'':w.side+' ')+age.badge;
  return `<button data-market="${i}" class="instrument ${i===k?'on':''}"><div><b>${d.s}</b><span class="${gaps(d).length?'gold':age?age.color:w?w.side:'muted'}">${sub}</span></div>${spark(d)}<div><b>${fmt(d.b,d.s)}</b><span class="${shade(d)}">${pct(d)}</span></div></button>`
  }).join('')||'<p class="empty">No matches. Try another symbol or filter.</p>';
@@ -199,7 +213,7 @@ function render(){
  $('mob').innerHTML=options(keys,k);marketList();
  $('hero').innerHTML=`<div class="hero line"><div class="between wrap"><div class="row"><h1>${d.s}</h1><span class="tag neutral">${d.tf}</span></div><a class="outline" target="_blank" rel="noopener" href="${live}history/${filename}.html${w?'?watch='+w.at:''}">Research & replay ↗</a></div>
  <div class="between wrap"><div><small>Bid · ${eat(d.t)} EAT</small><div class="row"><div class="quote">${fmt(d.b)}</div><b class="${shade(d)}">${pct(d)}</b></div></div><div class="stats"><div><small>Ask</small><b>${fmt(d.a)}</b></div><div><small>Last close</small><b>${fmt(last(d))}</b></div><div><small>Spread</small><b>${Number.isFinite(d.a)&&Number.isFinite(d.b)?Math.round((d.a-d.b)*10**dig(d.s)):'—'} pts</b></div></div></div></div>${gaps(d).length?'<div class="alert">'+gaps(d).join(' · ')+'. Check Data health before using these observations.'+'</div>':''}`;
- $('watch').innerHTML=`<div class="between wrap"><h2>Watch detail</h2>${tag(w)}</div>`+(w?`<select id="selectWatch" aria-label="Watch start in EAT">${ws.map((v,i)=>`<option value="${i}" ${sel===i?'selected':''}>${full(v.at)} EAT · ${v.side==='WAIT'?'Pending':v.side}</option>`).join('')}</select>
+ $('watch').innerHTML=`<div class="between wrap"><h2>Watch detail</h2>${tag(w)}</div>`+(w?`<select id="selectWatch" aria-label="Watch start in EAT">${ws.map((v,i)=>`<option value="${i}" ${sel===i?'selected':''}>${full(v.at)} EAT · ${gbpStatus(v)||(v.side==='WAIT'?'Pending':v.side)}</option>`).join('')}</select>
  ${ageView(w)?.html || (k==='gbpusd'?'':'<small class="muted">Watch age unavailable</small>')}
  <p class="next">${reason[w.reason]||(nativeKeys.includes(k)?'Direction and boundaries come from the '+d.s+' H1 monitor.':'See the original model record for this Watch.')}</p>
  <div class="micro">H1 cluster · ${w.ema?'EMA '+w.ema.join('/'):'Boundaries'}</div>
@@ -213,7 +227,7 @@ function render(){
  $('model').innerHTML=nativeKeys.includes(k)?nativePanel(d):`<div class="between"><h2>Entry model</h2>${d.state?'<span class="tag">'+[d.direction,d.state].filter(Boolean).join(' · ')+'</span>':''}</div><p class="next" style="margin:10px 0">${d.name}</p>
  ${d.order?number('EMA order',d.order):''}<p class="next">${gaps(d).length?'Check feed health before interpreting the model.':d.state==='WAIT'?'No qualified entry at this publication.':'Open the instrument record for entry criteria and outcomes.'} A Watch and an entry are assessed separately.</p>
  <div style="margin-top:12px"><a href="${live}history/${filename}.html" target="_blank" rel="noopener">Open full model ↗</a></div>`;
- $('journey').innerHTML=`<div class="pad between"><h2>${w?'Watch timeline':'Completed candles'}</h2><small>${w?date(w.at)+' · EAT':d.tf+' · Broker time'}</small></div>`+(w?events(w).map(e=>`<div class="stage"><time>${clock(e.at)}${date(w.at)!==date(e.at)?'<small>'+date(e.at)+'</small>':''}</time><i class="${cls(e)}"></i><div><b>${title(e,w)}</b>${e.tier?'<small class="gold">R12 · '+e.tier+'</small>':e.actual?'<small>'+e.actual+' breakout</small>':''}</div><div class="num">${fmt(e.price)}</div></div>`).join('')+'<div class="foot">H1 results describe the breakout. Each event belongs to the selected Watch.</div>':`<div class="wide"><table class="data"><thead><tr><th>Open time</th><th>Open</th><th>High</th><th>Low</th><th>Close</th></tr></thead><tbody>${(d.rows||[]).slice(-4).reverse().map(r=>'<tr><td>'+broker(r[0])+'</td>'+r.slice(1,5).map(n=>'<td>'+fmt(n)+'</td>').join('')+'</tr>').join('')}</tbody></table></div>`);
+ $('journey').innerHTML=`<div class="pad between"><h2>${w?'Watch timeline':'Completed candles'}</h2><small>${w?date(w.at)+' · EAT':d.tf+' · Broker time'}</small></div>`+(w?events(w).map(e=>`<div class="stage"><time>${clock(e.at)}${date(w.at)!==date(e.at)?'<small>'+date(e.at)+'</small>':''}</time><i class="${cls(e)}"></i><div><b>${title(e,w)}</b>${e.tier?'<small class="gold">R12 · '+e.tier+'</small>':e.actual && k!=='gbpusd'?'<small>'+e.actual+' breakout</small>':''}</div><div class="num">${fmt(e.price)}</div></div>`).join('')+'<div class="foot">H1 results describe the breakout. Each event belongs to the selected Watch.</div>':`<div class="wide"><table class="data"><thead><tr><th>Open time</th><th>Open</th><th>High</th><th>Low</th><th>Close</th></tr></thead><tbody>${(d.rows||[]).slice(-4).reverse().map(r=>'<tr><td>'+broker(r[0])+'</td>'+r.slice(1,5).map(n=>'<td>'+fmt(n)+'</td>').join('')+'</tr>').join('')}</tbody></table></div>`);
  $('latest').innerHTML='<div class="pad between"><h2>Other alerts</h2><button data-tab="Alert log" class="gold">View all →</button></div>'+log.filter(v=>v.key!==k||v.j!==sel).slice(0,4).map(({key,j,e,w})=>`<button class="activity" data-market="${key}" data-watch="${j}"><div><b>${D[key].s}</b><span class="muted">${title(e,w)}</span></div><small>${full(e.at)} EAT</small></button>`).join('');
  chart();loadChart(k);
 }
