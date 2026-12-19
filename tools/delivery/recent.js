@@ -159,7 +159,7 @@ function navigate(name){
  $('tabs').innerHTML=['Monitor','Alert log','Data health'].map((s,i)=>`<button data-tab="${s}" class="${s===tab?'on':''}">${icon(i)}${s}</button>`).join('');
  if(tab==='Monitor')render();else table();
 }
-function go(key,j=0){k=key;sel=j;idx=null;filter='All';$('find').value='';navigate('Monitor');setUrl();window.scrollTo(0,0);$('symbols').querySelector('.on')?.scrollIntoView({block:'nearest'});window.scrollTo(0,0)}
+function go(key,j=0){if(!hasWatch(key))watchesOnly=false;k=key;sel=j;idx=null;filter='All';$('find').value='';navigate('Monitor');setUrl();window.scrollTo(0,0);$('symbols').querySelector('.on')?.scrollIntoView({block:'nearest'});window.scrollTo(0,0)}
 function spark(d){
  const p=d.prices,lo=Math.min(...p),hi=Math.max(...p),t=p.map((a,i)=>i*3.5+','+(27-23*(a-lo)/(hi-lo||1))).join(' '),color=ink[change(d)>=0?0:1];
  return `<svg viewBox="0 0 67 31" aria-hidden="true"><polygon points="0,31 ${t} 66.5,31" fill="${color}" opacity=".075"/><polyline points="${t}" fill="none" stroke="${color}" stroke-width="1.55" stroke-linejoin="round"/></svg>`
@@ -182,8 +182,36 @@ function ageView(w) {
  (reason?'<div class="next">'+a.stage+' &middot; '+reason+'</div>':'')+
  (a.partial?'<div class="next">Partial lower-timeframe data. No new caution evaluated.</div>':'')};
 }
+const hasWatch=i=>D[i].m.watches.length>0;
+let watchesOnly=false;
+function mobileMarkets(){
+ const watched=keys.filter(hasWatch), shown=watchesOnly?watched:keys;
+ const picker=$('mob'), note=$('mobNote'), selected=shown.includes(k);
+ $('mobAll').setAttribute('aria-pressed',String(!watchesOnly));
+ $('mobWatches').setAttribute('aria-pressed',String(watchesOnly));
+ $('mobTotal').textContent=keys.length;
+ $('mobCount').textContent=watched.length;
+ $('mobileMarkets').classList.toggle('no-selection',!selected);
+ picker.hidden=!shown.length;
+ picker.disabled=!shown.length;
+ picker.innerHTML=options(shown,k);
+ // A refresh can age out the selected Watch. Never silently switch its chart.
+ if(!selected && shown.length){
+  const prompt=new Option('Choose instrument','',true,true);
+  prompt.disabled=true;
+  picker.prepend(prompt);
+ }
+ note.hidden=selected;
+ note.textContent=selected?'':shown.length?'The selected instrument no longer has a Watch in the last 48 hours. Choose another instrument or tap All.':'No Watches recorded in the last 48 hours. Tap All to see every instrument.';
+}
+function setMobileFilter(only){
+ watchesOnly=only;
+ const first=keys.find(hasWatch);
+ if(only && first && !hasWatch(k))go(first);
+ else mobileMarkets();
+}
 function marketList(){
- const found=keys.filter(i=>(filter==='All'||filter==='Watches'&&D[i].m.watches.length||filter==='Gaps'&&gaps(D[i]).length)&&D[i].s.includes($('find').value.trim().toUpperCase()));
+ const found=keys.filter(i=>(filter==='All'||filter==='Watches'&&hasWatch(i)||filter==='Gaps'&&gaps(D[i]).length)&&D[i].s.includes($('find').value.trim().toUpperCase()));
  $('filter').innerHTML=['All','Watches','Gaps'].map(t=>`<button class="${filter===t?'on':''}" data-filter="${t}">${t}</button>`).join('');
  $('n').textContent=found.length+' / '+keys.length;
  $('symbols').innerHTML=found.map(i=>{
@@ -210,7 +238,7 @@ function nativePanel(d){
 }
 function render(){
  let d=D[k],w=watch(),a=w?.events.find(x=>x.tier),ws=d.m.watches,filename=k==='gold'?'index':k;
- $('mob').innerHTML=options(keys,k);marketList();
+ mobileMarkets();marketList();
  $('hero').innerHTML=`<div class="hero line"><div class="between wrap"><div class="row"><h1>${d.s}</h1><span class="tag neutral">${d.tf}</span></div><a class="outline" target="_blank" rel="noopener" href="${live}history/${filename}.html${w?'?watch='+w.at:''}">Research & replay ↗</a></div>
  <div class="between wrap"><div><small>Bid · ${eat(d.t)} EAT</small><div class="row"><div class="quote">${fmt(d.b)}</div><b class="${shade(d)}">${pct(d)}</b></div></div><div class="stats"><div><small>Ask</small><b>${fmt(d.a)}</b></div><div><small>Last close</small><b>${fmt(last(d))}</b></div><div><small>Spread</small><b>${Number.isFinite(d.a)&&Number.isFinite(d.b)?Math.round((d.a-d.b)*10**dig(d.s)):'—'} pts</b></div></div></div></div>${gaps(d).length?'<div class="alert">'+gaps(d).join(' · ')+'. Check Data health before using these observations.'+'</div>':''}`;
  $('watch').innerHTML=`<div class="between wrap"><h2>Watch detail</h2>${tag(w)}</div>`+(w?`<select id="selectWatch" aria-label="Watch start in EAT">${ws.map((v,i)=>`<option value="${i}" ${sel===i?'selected':''}>${full(v.at)} EAT · ${gbpStatus(v)||(v.side==='WAIT'?'Pending':v.side)}</option>`).join('')}</select>
@@ -314,6 +342,8 @@ document.addEventListener('change',e=>{
  if(e.target.id==='mob')go(v);
  if(e.target.id==='pickLog'){listpick=v;table()}
 });
+$('mobAll').onclick=()=>setMobileFilter(false);
+$('mobWatches').onclick=()=>setMobileFilter(true);
 $('find').oninput=marketList;
 $('refresh').onclick=()=>refresh(true);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){stamp();refresh()}});
