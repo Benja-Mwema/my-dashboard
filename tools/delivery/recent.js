@@ -9,6 +9,7 @@ if(location.hash){
  return;
 }
 const D={};
+let goldLevelSummary=null;
 let activeRef='',lastCheck=0,busy=false,failed=false,revisionTime=0;
 const api=window.AurumDelivery;
 const broker=t=>new Date(t*1000).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'UTC'}).replace(',','');
@@ -93,13 +94,13 @@ async function refresh(force=false){
    stamp(); navigate(tab); return;
   }
   const resp=await liveGet('live/gold.json',Math.floor(Date.now()/60000),null,pin);
-  const data=(await resp.json()).monitor;
+  const envelope=await resp.json(), data=envelope.monitor;
   if(data?.version!==1 || keys.length!==22 || !nativeKeys.every(key=>registry[key]))throw Error('Missing publication');
   const next=Object.fromEntries(keys.map(key=>[key,validate(key,data.markets[key])]));
   const latest=Math.max(...Object.values(next).map(d=>Date.parse(d.t)).filter(Number.isFinite));
   if(!Number.isFinite(latest)||latest<revisionTime)throw Error('Older publication');
   const previous=activeRef?(sel>0?watch()?.at:null):Number(requested.get('watch'));
-  Object.assign(D,next);activeRef=pin;failed=false;revisionTime=latest;
+  goldLevelSummary=envelope.goldLevels; Object.assign(D,next);activeRef=pin;failed=false;revisionTime=latest;
   feedWarning('');
   sel=Math.max(0,D[k].m.watches.findIndex(w=>w.at===previous));
   log=collect();
@@ -267,12 +268,36 @@ function protectionCard(d){
  }
  $('hero').append(box);
 }
+function goldLevelCard(d){
+ if(k!=='gold'||d.s!=='XAUUSD')return;
+ const a=goldLevelSummary,box=document.createElement('section');
+ box.id='goldLevels';box.className='pad';box.style.cssText='border-top:1px solid var(--edge);background:#161f29;line-height:1.65';
+ const row=document.createElement('div');row.className='between wrap';box.append(row);
+ const h=document.createElement('h2');h.textContent='Gold levels · M15';row.append(h);
+ const link=document.createElement('a');link.className='outline';link.href='gold-levels.html';link.textContent='Weekly map & replay ↗';row.append(link);
+ function line(s,cl='muted'){let p=document.createElement('div');p.className=cl;p.textContent=s;box.append(p)}
+ const side=s=>s===1?'BUY':s===-1?'SELL':'Mixed';
+ if(!a||a.symbol!=='XAUUSD.pro'||a.version!=='gold-m15-v1'||!Number.isFinite(a.at)||!Array.isArray(a.pending)||!Array.isArray(a.ema))line('M15 data unavailable. Open the map to check its timestamp.','gold');
+ else{
+ const old=age(a.at*1000)||failed||!d.valid||d.delay;
+ const stamp=full(a.at)+' EAT';
+ const q=a.new;
+ if(old)line('Delayed · last M15 close '+stamp,'gold');
+ else if(q)line(side(q.side)+' · '+[...new Set(q.refs.map(x=>x.kind))].join(' + ')+' · '+(q.delay?'later EMA alignment':'second close')+' · '+stamp,q.side>0?'up':'down');
+ else if(a.pending.length)line('Waiting for EMA alignment · '+a.pending.map(e=>side(e.side)+' '+fmt(e.ref)).join(' / ')+' · '+stamp,'gold');
+ else line('No new M15 signal · '+stamp);
+ if(q&&!old)line('Levels '+q.refs.map(r=>fmt(r.ref)).join(' / ')+' · Next '+(q.next.map(n=>fmt(n)).join(' / ')||'outside map'));
+ line('Close '+fmt(a.close)+'  ·  EMA 10/20/50   '+a.ema.map(n=>fmt(n)).join(' / ')+'  ·  '+side(a.order));
+ line('P '+fmt(a.piv.P)+'  ·  R1 '+fmt(a.piv.R1)+'  ·  S1 '+fmt(a.piv.S1)+'  ·  '+a.count+' weekly signals  ·  H1 model separate');
+ }
+ $('hero').append(box);
+}
 function render(){
  let d=D[k],w=watch(),a=w?.events.find(x=>x.tier),ws=d.m.watches,filename=k==='gold'?'index':k;
  mobileMarkets();marketList();
  $('hero').innerHTML=`<div class="hero line"><div class="between wrap"><div class="row"><h1>${d.s}</h1><span class="tag neutral">${d.tf}</span></div><a class="outline" target="_blank" rel="noopener" href="${live}history/${filename}.html${w?'?watch='+w.at:''}">Research & replay ↗</a></div>
  <div class="between wrap"><div><small>Bid · ${eat(d.t)} EAT</small><div class="row"><div class="quote">${fmt(d.b)}</div><b class="${shade(d)}">${pct(d)}</b></div></div><div class="stats"><div><small>Ask</small><b>${fmt(d.a)}</b></div><div><small>Last close</small><b>${fmt(last(d))}</b></div><div><small>Spread</small><b>${Number.isFinite(d.a)&&Number.isFinite(d.b)?Math.round((d.a-d.b)*10**dig(d.s)):'—'} pts</b></div></div></div></div>${gaps(d).length?'<div class="alert">'+gaps(d).join(' · ')+'. Check Data health before using these observations.'+'</div>':''}`;
- protectionCard(d);
+ protectionCard(d);goldLevelCard(d);
  $('watch').innerHTML=`<div class="between wrap"><h2>Watch detail</h2>${tag(w)}</div>`+(w?`<select id="selectWatch" aria-label="Watch start in EAT">${ws.map((v,i)=>`<option value="${i}" ${sel===i?'selected':''}>${full(v.at)} EAT · ${gbpStatus(v)||(v.side==='WAIT'?'Pending':v.side)}</option>`).join('')}</select>
  ${ageView(w)?.html || (k==='gbpusd'?'':'<small class="muted">Watch age unavailable</small>')}
  <p class="next">${reason[w.reason]||(nativeKeys.includes(k)?'Direction and boundaries come from the '+d.s+' H1 monitor.':'See the original model record for this Watch.')}</p>
