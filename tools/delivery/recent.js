@@ -9,11 +9,24 @@ if(location.hash){
  return;
 }
 const D={};
-const metalSpecs={
+const levelSpecs={
  gold:{symbol:'XAUUSD',name:'Gold',host:'goldLevels',version:'gold-m15-v1',load:()=>import('./gold-monitor.js?v=inline1').then(m=>m.mountGold)},
  xagusd:{symbol:'XAGUSD',name:'Silver',host:'silverLevels',version:'silver-m15-v1',load:()=>import('./silver-monitor.js?v=1').then(m=>m.mountSilver)}
 };
-const isMetal=key=>Object.hasOwn(metalSpecs,key);
+const indexKeys=["ws30", "dax40", "nas100", "cac40", "jpn225", "aus200", "sp500", "uk100", "aex25", "esp35", "esx50", "hsi50", "smi20"];
+for(const key of indexKeys){
+ const symbol=key.toUpperCase();
+ if(registry[key]?.[0]!==symbol)continue;
+ const host='levels-'+key;
+ levelSpecs[key]={symbol,name:symbol,host,version:'index-m15-v1',isIndex:true,
+   load:()=>import('./index-monitor.js?v=1').then(m=>(...args)=>m.mountIndex(...args,symbol))};
+ const panel=document.createElement('section');
+ panel.id=host;panel.hidden=true;panel.className='indexHost';
+ panel.setAttribute('aria-label',symbol+' weekly map and M15 replay');
+ panel.textContent='Loading '+symbol+' levels…';
+ document.getElementById('indexMount').append(panel);
+}
+const hasLevels=key=>Object.hasOwn(levelSpecs,key);
 const summaries={},levelCharts={};
 
 let activeRef='',lastCheck=0,busy=false,failed=false,revisionTime=0;
@@ -64,8 +77,8 @@ function validate(key,d){
 }
 function setUrl(){
  const u=new URL(registry[k][2],location.href);
- if(isMetal(k)&&levelMode==='h1')u.searchParams.set('view','h1');
- if((!isMetal(k)||levelMode==='h1')&&watch()&&sel>0)u.searchParams.set('watch',watch().at);
+ if(hasLevels(k)&&levelMode==='h1')u.searchParams.set('view','h1');
+ if((!hasLevels(k)||levelMode==='h1')&&watch()&&sel>0)u.searchParams.set('watch',watch().at);
  history.replaceState(null,'',u);
  document.title=D[k].s+' · AURUM';
  $('revision').previousElementSibling.textContent='15-minute updates · EAT unless marked broker';
@@ -107,7 +120,7 @@ async function refresh(force=false,closing=false){
   const latest=Math.max(...Object.values(next).map(d=>Date.parse(d.t)).filter(Number.isFinite));
   if(!Number.isFinite(latest)||latest<revisionTime)throw Error('Older publication');
   const previous=activeRef?(sel>0?watch()?.at:null):Number(requested.get('watch'));
-  summaries.gold=envelope.goldLevels;summaries.xagusd=envelope.silverLevels; Object.assign(D,next);activeRef=pin;failed=false;revisionTime=latest;
+  summaries.gold=envelope.goldLevels;summaries.xagusd=envelope.silverLevels;for(const id of indexKeys)summaries[id]=envelope.indexLevels?.[id]; Object.assign(D,next);activeRef=pin;failed=false;revisionTime=latest;
   feedWarning('');
   sel=Math.max(0,D[k].m.watches.findIndex(w=>w.at===previous));
   log=collect();
@@ -168,7 +181,7 @@ function navigate(name){
  $('tabs').innerHTML=['Monitor','Alert log','Data health'].map((s,i)=>`<button data-tab="${s}" class="${s===tab?'on':''}">${icon(i)}${s}</button>`).join('');
  if(tab==='Monitor')render();else table();
 }
-function go(key,j=0,fromWatch=false){if(isMetal(key))levelMode=fromWatch?'h1':'levels';if(!hasWatch(key))watchesOnly=false;k=key;sel=j;idx=null;filter='All';$('find').value='';navigate('Monitor');setUrl();window.scrollTo(0,0);$('symbols').querySelector('.on')?.scrollIntoView({block:'nearest'});window.scrollTo(0,0)}
+function go(key,j=0,fromWatch=false){if(hasLevels(key))levelMode=fromWatch?'h1':'levels';if(!hasWatch(key))watchesOnly=false;k=key;sel=j;idx=null;filter='All';$('find').value='';navigate('Monitor');setUrl();window.scrollTo(0,0);$('symbols').querySelector('.on')?.scrollIntoView({block:'nearest'});window.scrollTo(0,0)}
 function spark(d){
  const p=d.prices,lo=Math.min(...p),hi=Math.max(...p),t=p.map((a,i)=>i*3.5+','+(27-23*(a-lo)/(hi-lo||1))).join(' '),color=ink[change(d)>=0?0:1];
  return `<svg viewBox="0 0 67 31" aria-hidden="true"><polygon points="0,31 ${t} 66.5,31" fill="${color}" opacity=".075"/><polyline points="${t}" fill="none" stroke="${color}" stroke-width="1.55" stroke-linejoin="round"/></svg>`
@@ -204,7 +217,7 @@ function mobileMarkets(){
  picker.hidden=!shown.length;
  picker.disabled=!shown.length;
  picker.innerHTML=options(shown,k);
- if(showingLevels()&&selected)picker.selectedOptions[0].textContent=metalSpecs[k].symbol+' · M15';
+ if(showingLevels()&&selected)picker.selectedOptions[0].textContent=levelSpecs[k].symbol+' · M15';
  // A refresh can age out the selected Watch. Never silently switch its chart.
  if(!selected && shown.length){
   const prompt=new Option('Choose instrument','',true,true);
@@ -276,22 +289,22 @@ function protectionCard(d){
    }
    if(p.alerts.length)line('div','Advisory only. Breakout status and direction remain unchanged.');
  }
- $('hero').append(box);
+ if(showingLevels())$('indexMount').prepend(box);else $('hero').append(box);
 }
 // Price histories stay attached to their own instrument during H1 and market switches.
 let levelMode=requested.get('view')==='h1'||requested.has('watch')?'h1':'levels';
-let requestId=0,activeMetal=null;
-const showingLevels=()=>tab==='Monitor'&&isMetal(k)&&levelMode==='levels';
-const metalButtons=()=>document.querySelectorAll('#goldTools button');
+let requestId=0,activeLevelKey=null;
+const showingLevels=()=>tab==='Monitor'&&hasLevels(k)&&levelMode==='levels';
+const levelButtons=()=>document.querySelectorAll('#goldTools button');
 function pauseLevels(){
  ++requestId;
- if(activeMetal)levelCharts[activeMetal]?.pause();
- activeMetal=null;
+ if(activeLevelKey)levelCharts[activeLevelKey]?.pause();
+ activeLevelKey=null;
 }
 async function showLevels(key){
- const spec=metalSpecs[key],host=$(spec.host),request=++requestId,ref=activeRef;
+ const spec=levelSpecs[key],host=$(spec.host),request=++requestId,ref=activeRef;
  const current=()=>request===requestId&&key===k&&showingLevels();
- activeMetal=key;
+ activeLevelKey=key;
  try{
   if(!levelCharts[key]){
    const mount=await spec.load();
@@ -299,8 +312,8 @@ async function showLevels(key){
    levelCharts[key]=mount(host,()=>selectLevelView('h1'),()=>refresh(true));
   }
   const chart=levelCharts[key];
-  await chart.update(ref,summaries[key],failed);
-  if(current())metalButtons().forEach(b=>b.disabled=!chart.ready());
+  await chart.update(ref,summaries[key],failed||!!summaries[key]?.held);
+  if(current())levelButtons().forEach(b=>b.disabled=!chart.ready());
  }catch(err){
   if(!current())return;
   if(!levelCharts[key])host.textContent='The level chart could not load. Retry the update or use the H1 monitor.';
@@ -308,11 +321,16 @@ async function showLevels(key){
  }
 }
 function applyLevelLayout(){
- const yes=isMetal(k),spec=metalSpecs[k],open=showingLevels(),desk=$('goldViews').parentElement;
- if(activeMetal&&(!open||activeMetal!==k))pauseLevels();
+ const yes=hasLevels(k),spec=levelSpecs[k],open=showingLevels(),desk=$('goldViews').parentElement;
+ if(activeLevelKey&&(!open||activeLevelKey!==k))pauseLevels();
  desk.classList.toggle('goldSelected',yes);
  desk.classList.toggle('silverSelected',k==='xagusd');
  desk.classList.toggle('levelsOpen',open);
+ $('nasProtection')?.remove();
+ desk.classList.toggle('indexSelected',!!spec?.isIndex);
+ $('indexMount').hidden=!(open&&spec?.isIndex);
+ for(const node of $('indexMount').querySelectorAll('.indexHost'))node.hidden=!open||node.id!==spec?.host;
+ if(open&&k==='nas100')protectionCard(D[k]);
  $('goldViews').hidden=!yes;
  $('goldTools').hidden=!open;
  $('goldLevels').hidden=!(open&&k==='gold');
@@ -327,15 +345,15 @@ function applyLevelLayout(){
   $('goldTools').setAttribute('aria-label',spec.name+' tools');
   $('goldM15').setAttribute('aria-pressed',String(open));
   $('goldH1').setAttribute('aria-pressed',String(!open));
-  $('goldModel').textContent=k==='gold'?'XAUUSD · H1-P1 v2.0':'XAGUSD · H1 Watch and advisory';
+  $('goldModel').textContent=spec.isIndex?spec.symbol+' · H1 Watch and advisory':k==='gold'?'XAUUSD · H1-P1 v2.0':'XAGUSD · H1 Watch and advisory';
  }
  if(open){
-  metalButtons().forEach(b=>b.disabled=!levelCharts[k]?.ready());
+  levelButtons().forEach(b=>b.disabled=!levelCharts[k]?.ready());
   showLevels(k);
  }
 }
 function selectLevelView(view){
- if(!isMetal(k)||!D[k]||!['levels','h1'].includes(view))return;
+ if(!hasLevels(k)||!D[k]||!['levels','h1'].includes(view))return;
  levelMode=view;idx=null;render();setUrl();
  if(view==='levels')levelCharts[k]?.redraw();
  if($('goldViews').getBoundingClientRect().top<0)$('goldViews').scrollIntoView({block:'start'});
@@ -346,17 +364,17 @@ $('goldViews').addEventListener('click',ev=>{
  if(b?.dataset.goldAction&&showingLevels())levelCharts[k]?.action(b.dataset.goldAction);
 });
 function levelCard(d){
- if(!isMetal(k)||d.s!==metalSpecs[k].symbol)return;
+ if(!hasLevels(k)||d.s!==levelSpecs[k].symbol)return;
  const a=summaries[k],box=document.createElement('section');
- box.id=k==='gold'?'goldSummary':'silverSummary';box.className='pad';box.style.cssText='border-top:1px solid var(--edge);background:#161f29;line-height:1.65';
+ box.id=levelSpecs[k].isIndex?'indexSummary':k==='gold'?'goldSummary':'silverSummary';box.className='pad';box.style.cssText='border-top:1px solid var(--edge);background:#161f29;line-height:1.65';
  const row=document.createElement('div');row.className='between wrap';box.append(row);
- const h=document.createElement('h2');h.textContent=metalSpecs[k].name+' levels · M15';row.append(h);
+ const h=document.createElement('h2');h.textContent=levelSpecs[k].name+' levels · M15';row.append(h);
  const link=document.createElement('button');link.className='outline';link.onclick=()=>selectLevelView('levels');link.textContent='Show levels & replay';row.append(link);
  function line(s,cl='muted'){let p=document.createElement('div');p.className=cl;p.textContent=s;box.append(p)}
  const side=s=>s===1?'BUY':s===-1?'SELL':'Mixed';
- if(!a||a.symbol!==metalSpecs[k].symbol+'.pro'||a.version!==metalSpecs[k].version||!Number.isFinite(a.at)||!Array.isArray(a.pending)||!Array.isArray(a.ema))line('M15 data unavailable. Open the map to check its timestamp.','gold');
+ if(!a||a.symbol!==levelSpecs[k].symbol+'.pro'||a.version!==levelSpecs[k].version||!Number.isFinite(a.at)||!Array.isArray(a.pending)||!Array.isArray(a.ema))line('M15 data unavailable. Open the map to check its timestamp.','gold');
  else{
- const old=age(a.at*1000)||failed||!d.valid||d.delay;
+ const old=age(a.at*1000)||a.held||failed||!d.valid||d.delay;
  const stamp=full(a.at)+' EAT';
  const q=a.new;
  if(old)line('Delayed · last M15 close '+stamp,'gold');
