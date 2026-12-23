@@ -232,7 +232,11 @@ function original(){
   const note=span!==2?'Study only':!DATA.since||when<=DATA.since?'Before activation':results[when]==='accepted'?'SMTP accepted':results[when]==='review'?'Delivery under review':'No delivery recorded';
   const match=hits.filter(e=>e.t===a.t&&e.dir===a.dir);
   line+='<div class="infoBox"><h3>Last M15 signal · '+(a.dir>0?'BUY':'SELL')+' '+num(x[5])+'</h3><p>'+dt(a.t)+' EAT · '+(match.some(v=>v.wait)?'Delayed alignment':'Second close')+'</p></div>'+check('Levels',match.map(v=>num(v.r.p)).join(' / '))+check('Email',note);
-  let i=C.findIndex(z=>z[1]===a.t),f=C.slice(i+1,Math.min(pos+1,i+13)).filter(z=>dateB(z[0])===dateB(x[0]));
+  const i=C.findIndex(z=>z[1]===a.t),f=[];
+  for(let j=i+1;j<=pos&&j<=i+12;j++){
+   if(C[j][0]!==C[j-1][1]||dateB(C[j][0])!==dateB(x[0]))break;
+   f.push(C[j]);
+  }
   if(f.length){
    const best=Math.max(0,...f.map(v=>a.dir>0?v[3]-x[5]:x[5]-v[4])),worst=Math.min(0,...f.map(v=>a.dir>0?v[4]-x[5]:x[5]-v[3]));
    line+=check('After '+f.length+' / 12 closes',sn(a.dir*(f.at(-1)[5]-x[5])))+check('Best / worst',sn(best)+' / '+sn(worst));

@@ -19,7 +19,7 @@ for(const key of indexKeys){
  if(registry[key]?.[0]!==symbol)continue;
  const host='levels-'+key;
  levelSpecs[key]={symbol,name:symbol,host,version:'index-m15-v1',isIndex:true,
-   load:()=>import('./index-monitor.js?v=1').then(m=>(...args)=>m.mountIndex(...args,symbol))};
+   load:()=>import('./index-monitor.js?v=2').then(m=>(...args)=>m.mountIndex(...args,symbol))};
  const panel=document.createElement('section');
  panel.id=host;panel.hidden=true;panel.className='indexHost';
  panel.setAttribute('aria-label',symbol+' weekly map and M15 replay');
