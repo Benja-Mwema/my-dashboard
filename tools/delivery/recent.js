@@ -9,7 +9,13 @@ if(location.hash){
  return;
 }
 const D={};
-let goldLevelSummary=null;
+const metalSpecs={
+ gold:{symbol:'XAUUSD',name:'Gold',host:'goldLevels',version:'gold-m15-v1',load:()=>import('./gold-monitor.js?v=inline1').then(m=>m.mountGold)},
+ xagusd:{symbol:'XAGUSD',name:'Silver',host:'silverLevels',version:'silver-m15-v1',load:()=>import('./silver-monitor.js?v=1').then(m=>m.mountSilver)}
+};
+const isMetal=key=>Object.hasOwn(metalSpecs,key);
+const summaries={},levelCharts={};
+
 let activeRef='',lastCheck=0,busy=false,failed=false,revisionTime=0;
 const api=window.AurumDelivery;
 const broker=t=>new Date(t*1000).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'UTC'}).replace(',','');
@@ -58,8 +64,8 @@ function validate(key,d){
 }
 function setUrl(){
  const u=new URL(registry[k][2],location.href);
- if(k==='gold'&&goldMode==='h1')u.searchParams.set('view','h1');
- if((k!=='gold'||goldMode==='h1')&&watch()&&sel>0)u.searchParams.set('watch',watch().at);
+ if(isMetal(k)&&levelMode==='h1')u.searchParams.set('view','h1');
+ if((!isMetal(k)||levelMode==='h1')&&watch()&&sel>0)u.searchParams.set('watch',watch().at);
  history.replaceState(null,'',u);
  document.title=D[k].s+' · AURUM';
  $('revision').previousElementSibling.textContent='15-minute updates · EAT unless marked broker';
@@ -101,7 +107,7 @@ async function refresh(force=false,closing=false){
   const latest=Math.max(...Object.values(next).map(d=>Date.parse(d.t)).filter(Number.isFinite));
   if(!Number.isFinite(latest)||latest<revisionTime)throw Error('Older publication');
   const previous=activeRef?(sel>0?watch()?.at:null):Number(requested.get('watch'));
-  goldLevelSummary=envelope.goldLevels; Object.assign(D,next);activeRef=pin;failed=false;revisionTime=latest;
+  summaries.gold=envelope.goldLevels;summaries.xagusd=envelope.silverLevels; Object.assign(D,next);activeRef=pin;failed=false;revisionTime=latest;
   feedWarning('');
   sel=Math.max(0,D[k].m.watches.findIndex(w=>w.at===previous));
   log=collect();
@@ -157,12 +163,12 @@ let log=[];
 const collect=()=>keys.flatMap(key=>D[key].m.watches.flatMap((w,j)=>events(w).map(e=>({key,j,w,e})))).sort((a,b)=>b.e.at-a.e.at);
 const options=(all,key)=>all.map(i=>`<option value="${i}" ${i===key?'selected':''}>${D[i].s} · ${D[i].tf}</option>`).join('');
 function navigate(name){
- if(name!=='Monitor')pauseGold();
+ if(name!=='Monitor')pauseLevels();
  tab=name;$('monitor').hidden=tab!=='Monitor';$('other').hidden=tab==='Monitor';
  $('tabs').innerHTML=['Monitor','Alert log','Data health'].map((s,i)=>`<button data-tab="${s}" class="${s===tab?'on':''}">${icon(i)}${s}</button>`).join('');
  if(tab==='Monitor')render();else table();
 }
-function go(key,j=0,fromWatch=false){if(key==='gold')goldMode=fromWatch?'h1':'levels';if(!hasWatch(key))watchesOnly=false;k=key;sel=j;idx=null;filter='All';$('find').value='';navigate('Monitor');setUrl();window.scrollTo(0,0);$('symbols').querySelector('.on')?.scrollIntoView({block:'nearest'});window.scrollTo(0,0)}
+function go(key,j=0,fromWatch=false){if(isMetal(key))levelMode=fromWatch?'h1':'levels';if(!hasWatch(key))watchesOnly=false;k=key;sel=j;idx=null;filter='All';$('find').value='';navigate('Monitor');setUrl();window.scrollTo(0,0);$('symbols').querySelector('.on')?.scrollIntoView({block:'nearest'});window.scrollTo(0,0)}
 function spark(d){
  const p=d.prices,lo=Math.min(...p),hi=Math.max(...p),t=p.map((a,i)=>i*3.5+','+(27-23*(a-lo)/(hi-lo||1))).join(' '),color=ink[change(d)>=0?0:1];
  return `<svg viewBox="0 0 67 31" aria-hidden="true"><polygon points="0,31 ${t} 66.5,31" fill="${color}" opacity=".075"/><polyline points="${t}" fill="none" stroke="${color}" stroke-width="1.55" stroke-linejoin="round"/></svg>`
@@ -198,7 +204,7 @@ function mobileMarkets(){
  picker.hidden=!shown.length;
  picker.disabled=!shown.length;
  picker.innerHTML=options(shown,k);
- if(showingGold()&&selected)picker.selectedOptions[0].textContent='XAUUSD · M15';
+ if(showingLevels()&&selected)picker.selectedOptions[0].textContent=metalSpecs[k].symbol+' · M15';
  // A refresh can age out the selected Watch. Never silently switch its chart.
  if(!selected && shown.length){
   const prompt=new Option('Choose instrument','',true,true);
@@ -223,7 +229,7 @@ function marketList(){
  const age=ageView(w);
  if(!gaps(d).length && gbpStatus(w))sub=gbpStatus(w);
  if(age && !gaps(d).length)sub=changed(w)?age.badge:(w.side==='WAIT'?'':w.side+' ')+age.badge;
- if(i==='gold'&&showingGold()&&Number.isFinite(Date.parse(d.t)))sub+='<small class="goldBidTime">Bid '+eat(d.t).slice(0,5)+' EAT</small>';
+ if(i===k&&showingLevels()&&Number.isFinite(Date.parse(d.t)))sub+='<small class="goldBidTime">Bid '+eat(d.t).slice(0,5)+' EAT</small>';
  return `<button data-market="${i}" class="instrument ${i===k?'on':''}"><div><b>${d.s}</b><span class="${gaps(d).length?'gold':age?age.color:w?w.side:'muted'}">${sub}</span></div>${spark(d)}<div><b>${fmt(d.b,d.s)}</b><span class="${shade(d)}">${pct(d)}</span></div></button>`
  }).join('')||'<p class="empty">No matches. Try another symbol or filter.</p>';
 }
@@ -272,74 +278,83 @@ function protectionCard(d){
  }
  $('hero').append(box);
 }
-// Share the monitor's exact publication with Gold. Reuse its chart across renders.
-let goldMode=requested.get('view')==='h1'||requested.has('watch')?'h1':'levels';
-let goldModule=null,goldUI=null,goldRequest=0;
-const showingGold=()=>tab==='Monitor'&&k==='gold'&&goldMode==='levels';
-const goldButtons=()=>document.querySelectorAll('#goldTools button');
-function pauseGold(){
- ++goldRequest;
- if(goldUI)goldUI.pause();
+// Price histories stay attached to their own instrument during H1 and market switches.
+let levelMode=requested.get('view')==='h1'||requested.has('watch')?'h1':'levels';
+let requestId=0,activeMetal=null;
+const showingLevels=()=>tab==='Monitor'&&isMetal(k)&&levelMode==='levels';
+const metalButtons=()=>document.querySelectorAll('#goldTools button');
+function pauseLevels(){
+ ++requestId;
+ if(activeMetal)levelCharts[activeMetal]?.pause();
+ activeMetal=null;
 }
-async function displayGold(){
- const host=$('goldLevels'),request=++goldRequest,ref=activeRef;
+async function showLevels(key){
+ const spec=metalSpecs[key],host=$(spec.host),request=++requestId,ref=activeRef;
+ const current=()=>request===requestId&&key===k&&showingLevels();
+ activeMetal=key;
  try{
-  if(!goldUI){
-   goldModule??=import('./gold-monitor.js?v=inline1');
-   const module=await goldModule;
-   if(request!==goldRequest||!showingGold())return;
-   goldUI=module.mountGold(host,()=>selectGold('h1'),()=>refresh(true));
+  if(!levelCharts[key]){
+   const mount=await spec.load();
+   if(!current())return;
+   levelCharts[key]=mount(host,()=>selectLevelView('h1'),()=>refresh(true));
   }
-  await goldUI.update(ref,goldLevelSummary,failed);
-  if(request===goldRequest&&showingGold())goldButtons().forEach(b=>b.disabled=!goldUI.ready());
+  const chart=levelCharts[key];
+  await chart.update(ref,summaries[key],failed);
+  if(current())metalButtons().forEach(b=>b.disabled=!chart.ready());
  }catch(err){
-  if(request!==goldRequest)return;
-  if(!goldUI){
-   goldModule=null;
-   host.textContent='The level chart could not load. Retry the update or use the H1 monitor.';
-  }
-  console.error('Gold view unavailable',err);
+  if(!current())return;
+  if(!levelCharts[key])host.textContent='The level chart could not load. Retry the update or use the H1 monitor.';
+  console.error(spec.name+' view unavailable',err);
  }
 }
-function applyGoldLayout(){
- const isGold=k==='gold',open=showingGold(),desk=$('goldViews').parentElement;
- desk.classList.toggle('goldSelected',isGold);
+function applyLevelLayout(){
+ const yes=isMetal(k),spec=metalSpecs[k],open=showingLevels(),desk=$('goldViews').parentElement;
+ if(activeMetal&&(!open||activeMetal!==k))pauseLevels();
+ desk.classList.toggle('goldSelected',yes);
+ desk.classList.toggle('silverSelected',k==='xagusd');
  desk.classList.toggle('levelsOpen',open);
- $('goldViews').hidden=!isGold;
+ $('goldViews').hidden=!yes;
  $('goldTools').hidden=!open;
- $('goldLevels').hidden=!open;
- $('goldModel').hidden=!isGold||open;
+ $('goldLevels').hidden=!(open&&k==='gold');
+ $('silverLevels').hidden=!(open&&k==='xagusd');
+ $('goldModel').hidden=!yes||open;
  $('marketChart').hidden=open;
  $('marketDetail').hidden=open;
- $('goldM15').setAttribute('aria-pressed',String(open));
- $('goldH1').setAttribute('aria-pressed',String(!open));
- if(isGold)$('goldModel').textContent='XAUUSD · H1-P1 v2.0';
+ if(yes){
+  $('goldM15').textContent=spec.name+' levels · M15';
+  $('goldM15').setAttribute('aria-controls',spec.host);
+  $('goldM15').parentElement.setAttribute('aria-label',spec.name+' view');
+  $('goldTools').setAttribute('aria-label',spec.name+' tools');
+  $('goldM15').setAttribute('aria-pressed',String(open));
+  $('goldH1').setAttribute('aria-pressed',String(!open));
+  $('goldModel').textContent=k==='gold'?'XAUUSD · H1-P1 v2.0':'XAGUSD · H1 Watch and advisory';
+ }
  if(open){
-  goldButtons().forEach(b=>b.disabled=!goldUI?.ready());
-  displayGold();
- }else pauseGold();
+  metalButtons().forEach(b=>b.disabled=!levelCharts[k]?.ready());
+  showLevels(k);
+ }
 }
-function selectGold(view){
- if(k!=='gold'||!D.gold||!['levels','h1'].includes(view))return;
- goldMode=view;idx=null;render();setUrl();
- if(view==='levels'&&goldUI)goldUI.redraw();
+function selectLevelView(view){
+ if(!isMetal(k)||!D[k]||!['levels','h1'].includes(view))return;
+ levelMode=view;idx=null;render();setUrl();
+ if(view==='levels')levelCharts[k]?.redraw();
  if($('goldViews').getBoundingClientRect().top<0)$('goldViews').scrollIntoView({block:'start'});
 }
 $('goldViews').addEventListener('click',ev=>{
  const b=ev.target.closest('button');
- if(b?.dataset.goldView)selectGold(b.dataset.goldView);
- if(b?.dataset.goldAction&&showingGold())goldUI?.action(b.dataset.goldAction);
+ if(b?.dataset.goldView)selectLevelView(b.dataset.goldView);
+ if(b?.dataset.goldAction&&showingLevels())levelCharts[k]?.action(b.dataset.goldAction);
 });
-function goldLevelCard(d){
- if(k!=='gold'||d.s!=='XAUUSD')return;
- const a=goldLevelSummary,box=document.createElement('section');
- box.id='goldSummary';box.className='pad';box.style.cssText='border-top:1px solid var(--edge);background:#161f29;line-height:1.65';
+function levelCard(d){
+ if(!isMetal(k)||d.s!==metalSpecs[k].symbol)return;
+ const a=summaries[k],box=document.createElement('section');
+ box.id=k==='gold'?'goldSummary':'silverSummary';box.className='pad';box.style.cssText='border-top:1px solid var(--edge);background:#161f29;line-height:1.65';
  const row=document.createElement('div');row.className='between wrap';box.append(row);
- const h=document.createElement('h2');h.textContent='Gold levels · M15';row.append(h);
- const link=document.createElement('button');link.className='outline';link.onclick=()=>selectGold('levels');link.textContent='Show levels & replay';row.append(link);
+ const h=document.createElement('h2');h.textContent=metalSpecs[k].name+' levels · M15';row.append(h);
+ const link=document.createElement('button');link.className='outline';link.onclick=()=>selectLevelView('levels');link.textContent='Show levels & replay';row.append(link);
  function line(s,cl='muted'){let p=document.createElement('div');p.className=cl;p.textContent=s;box.append(p)}
  const side=s=>s===1?'BUY':s===-1?'SELL':'Mixed';
- if(!a||a.symbol!=='XAUUSD.pro'||a.version!=='gold-m15-v1'||!Number.isFinite(a.at)||!Array.isArray(a.pending)||!Array.isArray(a.ema))line('M15 data unavailable. Open the map to check its timestamp.','gold');
+ if(!a||a.symbol!==metalSpecs[k].symbol+'.pro'||a.version!==metalSpecs[k].version||!Number.isFinite(a.at)||!Array.isArray(a.pending)||!Array.isArray(a.ema))line('M15 data unavailable. Open the map to check its timestamp.','gold');
  else{
  const old=age(a.at*1000)||failed||!d.valid||d.delay;
  const stamp=full(a.at)+' EAT';
@@ -356,11 +371,11 @@ function goldLevelCard(d){
 }
 function render(){
  let d=D[k],w=watch(),a=w?.events.find(x=>x.tier),ws=d.m.watches,filename=k==='gold'?'index':k;
- mobileMarkets();marketList();applyGoldLayout();
- if(showingGold())return;
+ mobileMarkets();marketList();applyLevelLayout();
+ if(showingLevels())return;
  $('hero').innerHTML=`<div class="hero line"><div class="between wrap"><div class="row"><h1>${d.s}</h1><span class="tag neutral">${d.tf}</span></div><a class="outline" target="_blank" rel="noopener" href="${live}history/${filename}.html${w?'?watch='+w.at:''}">Research & replay ↗</a></div>
  <div class="between wrap"><div><small>Bid · ${eat(d.t)} EAT</small><div class="row"><div class="quote">${fmt(d.b)}</div><b class="${shade(d)}">${pct(d)}</b></div></div><div class="stats"><div><small>Ask</small><b>${fmt(d.a)}</b></div><div><small>Last close</small><b>${fmt(last(d))}</b></div><div><small>Spread</small><b>${Number.isFinite(d.a)&&Number.isFinite(d.b)?Math.round((d.a-d.b)*10**dig(d.s)):'—'} pts</b></div></div></div></div>${gaps(d).length?'<div class="alert">'+gaps(d).join(' · ')+'. Check Data health before using these observations.'+'</div>':''}`;
- protectionCard(d);goldLevelCard(d);
+ protectionCard(d);levelCard(d);
  $('watch').innerHTML=`<div class="between wrap"><h2>Watch detail</h2>${tag(w)}</div>`+(w?`<select id="selectWatch" aria-label="Watch start in EAT">${ws.map((v,i)=>`<option value="${i}" ${sel===i?'selected':''}>${full(v.at)} EAT · ${gbpStatus(v)||(v.side==='WAIT'?'Pending':v.side)}</option>`).join('')}</select>
  ${ageView(w)?.html || (k==='gbpusd'?'':'<small class="muted">Watch age unavailable</small>')}
  <p class="next">${reason[w.reason]||(nativeKeys.includes(k)?'Direction and boundaries come from the '+d.s+' H1 monitor.':'See the original model record for this Watch.')}</p>
@@ -388,7 +403,7 @@ function table(){
 }
 
 function chart(){
- if(tab!=='Monitor'||!D[k]||showingGold())return;
+ if(tab!=='Monitor'||!D[k]||showingLevels())return;
  if(!D[k].rows){
   const p=$('plot');
   p.onpointerdown=p.onpointermove=p.onpointerleave=p.onkeydown=null;
@@ -469,10 +484,10 @@ $('refresh').onclick=()=>refresh(true);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){stamp();refresh()}});
 setInterval(()=>refresh(),api.interval);
  // The market data is published several minutes after each M15 boundary.
- // When Gold is visible, check for the next revision without reloading its chart unnecessarily.
+ // When a level chart is visible, check for the next revision without reloading its chart unnecessarily.
  setInterval(()=>{
-  if(!showingGold()||document.hidden||busy||!activeRef)return;
-  if((!goldLevelSummary||Date.now()-goldLevelSummary.at*1000>=900000)&&Date.now()-lastCheck>=59000)refresh(false,true);
+  if(!showingLevels()||document.hidden||busy||!activeRef)return;
+  if((!summaries[k]||Date.now()-summaries[k].at*1000>=900000)&&Date.now()-lastCheck>=59000)refresh(false,true);
  },60000);
 setInterval(()=>{
  if(!document.hidden&&k==='nas100'&&D[k]&&$('nasProtection')){
