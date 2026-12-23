@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AURUM · $symbol · Market monitor</title><link rel="stylesheet" href="recent.css?v=mwatch1"><script src="delivery.js?v=mon1" defer></script><script src="recent.js?v=goldlevels1" defer></script>
+<title>AURUM · $symbol · Market monitor</title><link rel="stylesheet" href="recent.css?v=goldinside1"><script src="delivery.js?v=mon1" defer></script><script src="recent.js?v=goldinside1" defer></script>
 </head>
 <body data-key="$key" data-symbol="$symbol">
 <header class="top"><div class="brand"><svg viewBox="0 0 40 36" fill="none" aria-hidden="true"><path d="M1 32 19 2l4 7L9 32Z" fill="#f1cf90"/><path d="M13 32 25 12l14 20h-9l-5-8-5 8Z" fill="#cc9f57"/></svg>AURUM</div><nav class="tabs" id="tabs"></nav><div class="asof row" id="asof" role="status">Checking publication…</div><button id="refresh" class="outline">Check for updates</button></header>
@@ -15,9 +15,22 @@
 <div class="desk"><aside class="panel watchlist"><div class="inhead"><div class="between"><h2>Markets</h2><span id="n" class="muted"></span></div>
 <label class="row finder"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input id="find" type="search" placeholder="Find instrument" aria-label="Find instrument"></label><div class="tools" id="filter"></div></div>
 <div id="symbols" class="symbols"></div><div class="foot">Bid vs last completed close</div></aside>
-<div class="stack"><section class="panel"><div id="hero"></div><div class="between toolbar"><div class="legend" id="legend"></div><div class="tools" id="periods"></div></div><div class="ohlc" id="ohlc"></div><div id="plot" class="plot" tabindex="0" role="group" aria-label="Candlestick chart. Use left or right arrow to inspect a candle."></div><div class="chart-bottom between wrap"><span id="chartnote"></span><span>Completed bars · Broker time</span></div></section>
+<div id="goldViews" hidden>
+  <div class="goldSwitch" role="group" aria-label="Gold view">
+    <button type="button" id="goldM15" data-gold-view="levels" aria-controls="goldLevels" aria-pressed="true">Gold levels · M15</button>
+    <button type="button" id="goldH1" data-gold-view="h1" aria-controls="marketChart marketDetail" aria-pressed="false">H1 monitor</button>
+  </div>
+  <div id="goldTools" role="group" aria-label="Gold tools">
+    <button type="button" data-gold-action="map">Weekly map</button>
+    <button type="button" data-gold-action="journal">Signal history</button>
+    <button type="button" data-gold-action="guide">Method</button>
+  </div>
+  <span id="goldModel" hidden></span>
+</div>
+<section id="goldLevels" aria-label="XAUUSD weekly map and M15 replay" hidden><div class="pad muted" role="status">Loading gold levels…</div></section>
+<div class="stack" id="marketChart"><section class="panel"><div id="hero"></div><div class="between toolbar"><div class="legend" id="legend"></div><div class="tools" id="periods"></div></div><div class="ohlc" id="ohlc"></div><div id="plot" class="plot" tabindex="0" role="group" aria-label="Candlestick chart. Use left or right arrow to inspect a candle."></div><div class="chart-bottom between wrap"><span id="chartnote"></span><span>Completed bars · Broker time</span></div></section>
 <section id="journey" class="panel"></section></div>
-<aside class="right stack"><section class="panel pad" id="watch"></section><section id="model" class="panel pad"></section><section class="panel activitybox" id="latest"></section></aside>
+<aside class="right stack" id="marketDetail"><section class="panel pad" id="watch"></section><section id="model" class="panel pad"></section><section class="panel activitybox" id="latest"></section></aside>
 </div></section><section id="other" hidden></section>
 <div class="bottom between" id="foot"><span>15-minute updates · EAT unless marked broker</span><a id="revision" target="_blank" rel="noopener"></a><a class="full-link" href="$history">Research & replay ↗</a></div>
 <script id="registry" type="application/json">$registry</script></main></body></html>
