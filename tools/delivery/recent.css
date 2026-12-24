@@ -76,3 +76,12 @@ body:has(.indexHost[data-expanded]){overflow:hidden}
 #indexMount:has([data-expanded]){position:relative;z-index:20}
 #indexMount #nasProtection{margin-bottom:12px;background:var(--panel);border:1px solid var(--edge);border-radius:9px;font-size:13px}
 #indexMount #nasProtection h2{font-size:13px}
+
+#scopeSession{margin:0 0 12px;padding:10px 14px;font-size:13px;line-height:1.55}
+#scopeSession summary{cursor:pointer;font-weight:600}
+#scopeSession p{margin:8px 0;color:var(--sub)}
+#scopeSession a{display:inline-block;color:var(--gold);margin-top:8px}
+#scopeRows{max-height:40vh;overflow:auto}
+.scopeRow{display:grid;grid-template-columns:6em 5em 1fr;gap:.4em;border-top:1px solid var(--edge);padding:6px 0}
+.scopeRow span:last-child{color:var(--sub)}
+@media(max-width:540px){#scopeSession{font-size:12px}.scopeRow{grid-template-columns:5em 4em 1fr}}

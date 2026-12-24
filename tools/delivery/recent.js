@@ -34,10 +34,57 @@ const api=window.AurumDelivery;
 const broker=t=>new Date(t*1000).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'UTC'}).replace(',','');
 const eat=t=>Number.isFinite(Date.parse(t))?new Date(Date.parse(t)+10800000).toISOString().slice(11,19):'—';
 const age=t=>!Number.isFinite(t)||Date.now()-t>25*60000||t-Date.now()>60000;
+// Scope Markets broker time. This calendar describes sessions, never quote freshness.
+const scopePlan={"until":"2027-01-01","source":"https://www.scopemarkets.co.ke/documents/holiday-schedules/december-2026.pdf","hours":{"WS30":[[61,1438]],"NAS100":[[61,1438]],"SP500":[[61,1438]],"JPN225":[[61,1438]],"UK100":[[61,1438]],"DAX40":[[61,120],[135,1438]],"AEX25":[[541,1378]],"CAC40":[[541,1378]],"ESP35":[[541,1258]],"ESX50":[[541,1378]],"SMI20":[[541,1378]],"HSI50":[[195,360],[420,630],[675,1259]],"AUS200":[[50,450],[490,1320]],"METALS":[[61,1438]],"FX":[[1,1438]]},"friday":{"UK100":1378,"DAX40":1378},"exceptions":{"2026-12-25":{"FX":0,"WS30":0,"NAS100":0,"SP500":0,"JPN225":0,"UK100":0,"DAX40":0,"AEX25":0,"CAC40":0,"ESP35":0,"ESX50":0,"SMI20":0,"HSI50":0,"AUS200":0,"METALS":0},"2027-01-01":{"FX":0,"WS30":0,"NAS100":0,"SP500":0,"JPN225":0,"UK100":0,"DAX40":0,"AEX25":0,"CAC40":0,"ESP35":0,"ESX50":0,"SMI20":0,"HSI50":0,"AUS200":0,"METALS":0},"2026-12-24":{"WS30":1215,"NAS100":1215,"SP500":1215,"JPN225":1215,"UK100":890,"DAX40":0,"AEX25":900,"CAC40":900,"ESP35":900,"ESX50":0,"SMI20":0,"HSI50":360,"AUS200":330,"METALS":1245},"2026-12-28":{"UK100":0,"AUS200":0},"2026-12-31":{"UK100":890,"DAX40":0,"AEX25":900,"CAC40":900,"ESP35":900,"ESX50":0,"SMI20":0,"AUS200":330}}};
+function scopeSession(symbol,now=Date.now()){
+ const name=symbol.split('.')[0],p=scopePlan,key=p.hours[name]?name:/^XA[UG]/.test(name)?'METALS':'FX';
+ const change=m=>{let d=new Date(Date.UTC(new Date(now).getUTCFullYear(),m,31,1));return d.getTime()-d.getUTCDay()*86400000};
+ const delta=now>=change(2)&&now<change(9)?0:60;
+ const t=Math.floor(now/60000)+180-delta,zero=t-t%1440;
+ const dayLabel=x=>new Date(60000*x).toISOString().slice(0,10);
+ const show=x=>{const d=new Date(60000*(x+delta));return d.getUTCDate()+' '+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getUTCMonth()]+' '+d.toISOString().slice(11,16)};
+ let code='Closed',reason='Outside session',next='',range='',special='';
+ for(let i=0;i<=9;i++){
+   const base=zero+i*1440,day=dayLabel(base),dow=new Date(base*60000).getUTCDay();
+   const cap=p.exceptions[day]?.[key],limit=dow===0||dow===6?0:Math.min(cap??1440,dow===5?p.friday[key]??1440:1440);
+   if(!i){
+     if(!limit)reason=cap===0?'Holiday':'Weekend';
+     else if(cap && t>=base+cap)reason='Early close';
+     if(cap!=null)special=cap?'Early close '+show(base+cap):'Holiday';
+     range=p.hours[key].filter(([a])=>a<limit).map(([a,b])=>show(base+a).slice(-5)+'\u2013'+show(base+Math.min(b,limit)).slice(-5)).join(', ');
+   }
+   for(const [a,b] of p.hours[key]){
+     const end=base+Math.min(b,limit);
+     if(a>=limit||t>=end)continue;
+     if(t>=base+a){
+       code='Open';reason=cap===end-base?'Early close':'Session ends';next=show(end);
+     }else next=show(base+a);
+     break;
+   }
+   if(next)break;
+ }
+ const closed=code==='Closed',expiry=dayLabel(zero)>p.until;
+ return {closed,code,reason,next,range,special,expiry,
+   text:closed?reason+' \u00b7 Next session '+next:reason+' '+next};
+}
+function sessionPanel(){
+ const box=$('scopeSession'), sym=registry[k][0], info=scopeSession(sym);
+ const summary=box.querySelector('summary');
+ summary.style.color=info.closed?'var(--gold)':'var(--ink)';
+ summary.textContent=sym+'  |  '+(info.closed?'Market closed':'Scheduled open')+'  \u00b7  '+info.text+' EAT  \u00b7  All sessions';
+ const rows=keys.map(i=>{
+   const s=registry[i][0],v=scopeSession(s);
+   return '<div class="scopeRow"><strong>'+s+'</strong><span>'+(v.closed?'Closed':'Open')+'</span><span>'+v.text+'</span></div>';
+ });
+ $('scopeRows').innerHTML=rows.join('');
+ $('scopeNote').textContent=(info.closed?'Last available prices only. ':'')+
+ 'Scope Markets schedule in EAT. Quote health is checked separately. '+(info.expiry?'Regular hours only. Check the latest holiday calendar.':'Holiday exceptions verified through 1 Jan 2027.');
+}
+
 function gaps(d){
  const items=[...d.m.missing];
  if(!d.valid || !Number.isFinite(d.b) || !d.prices.length)items.push('Market data unavailable');
- if(d.delay)items.push('Session or quote delay');
+ if(d.delay && !scopeSession(d.s).closed)items.push('Session or quote delay');
  if(age(Date.parse(d.t)))items.push('Stale observation');
  if(d.m.checked && age(d.m.checked*1000))items.push('Monitor delayed');
  if(!d.m.checked && !items.includes('Monitor'))items.push('Monitor');
@@ -174,7 +221,7 @@ const reason={gbp_pending:'H1 confirmation pending. EMA10 must cross EMA20 and t
 const events=w=>[{at:w.at,kind:'WATCH',price:w.price},...w.events];
 let log=[];
 const collect=()=>keys.flatMap(key=>D[key].m.watches.flatMap((w,j)=>events(w).map(e=>({key,j,w,e})))).sort((a,b)=>b.e.at-a.e.at);
-const options=(all,key)=>all.map(i=>`<option value="${i}" ${i===key?'selected':''}>${D[i].s} · ${D[i].tf}</option>`).join('');
+const options=(all,key)=>all.map(i=>`<option value="${i}" ${i===key?'selected':''}>${D[i].s} · ${scopeSession(registry[i][0]).closed?'Closed':D[i].tf}</option>`).join('');
 function navigate(name){
  if(name!=='Monitor')pauseLevels();
  tab=name;$('monitor').hidden=tab!=='Monitor';$('other').hidden=tab==='Monitor';
@@ -217,7 +264,7 @@ function mobileMarkets(){
  picker.hidden=!shown.length;
  picker.disabled=!shown.length;
  picker.innerHTML=options(shown,k);
- if(showingLevels()&&selected)picker.selectedOptions[0].textContent=levelSpecs[k].symbol+' · M15';
+ if(showingLevels()&&selected)picker.selectedOptions[0].textContent=levelSpecs[k].symbol+(scopeSession(registry[k][0]).closed?' (closed)':'')+' · M15';
  // A refresh can age out the selected Watch. Never silently switch its chart.
  if(!selected && shown.length){
   const prompt=new Option('Choose instrument','',true,true);
@@ -242,6 +289,7 @@ function marketList(){
  const age=ageView(w);
  if(!gaps(d).length && gbpStatus(w))sub=gbpStatus(w);
  if(age && !gaps(d).length)sub=changed(w)?age.badge:(w.side==='WAIT'?'':w.side+' ')+age.badge;
+ if(scopeSession(registry[i][0]).closed)sub='Market closed';
  if(i===k&&showingLevels()&&Number.isFinite(Date.parse(d.t)))sub+='<small class="goldBidTime">Bid '+eat(d.t).slice(0,5)+' EAT</small>';
  return `<button data-market="${i}" class="instrument ${i===k?'on':''}"><div><b>${d.s}</b><span class="${gaps(d).length?'gold':age?age.color:w?w.side:'muted'}">${sub}</span></div>${spark(d)}<div><b>${fmt(d.b,d.s)}</b><span class="${shade(d)}">${pct(d)}</span></div></button>`
  }).join('')||'<p class="empty">No matches. Try another symbol or filter.</p>';
@@ -389,7 +437,7 @@ function levelCard(d){
 }
 function render(){
  let d=D[k],w=watch(),a=w?.events.find(x=>x.tier),ws=d.m.watches,filename=k==='gold'?'index':k;
- mobileMarkets();marketList();applyLevelLayout();
+ sessionPanel();mobileMarkets();marketList();applyLevelLayout();
  if(showingLevels())return;
  $('hero').innerHTML=`<div class="hero line"><div class="between wrap"><div class="row"><h1>${d.s}</h1><span class="tag neutral">${d.tf}</span></div><a class="outline" target="_blank" rel="noopener" href="${live}history/${filename}.html${w?'?watch='+w.at:''}">Research & replay ↗</a></div>
  <div class="between wrap"><div><small>Bid · ${eat(d.t)} EAT</small><div class="row"><div class="quote">${fmt(d.b)}</div><b class="${shade(d)}">${pct(d)}</b></div></div><div class="stats"><div><small>Ask</small><b>${fmt(d.a)}</b></div><div><small>Last close</small><b>${fmt(last(d))}</b></div><div><small>Spread</small><b>${Number.isFinite(d.a)&&Number.isFinite(d.b)?Math.round((d.a-d.b)*10**dig(d.s)):'—'} pts</b></div></div></div></div>${gaps(d).length?'<div class="alert">'+gaps(d).join(' · ')+'. Check Data health before using these observations.'+'</div>':''}`;
@@ -513,6 +561,18 @@ setInterval(()=>{
  }
 },30000);
 setInterval(()=>{if(!document.hidden&&activeRef&&age(revisionTime))stamp()},60000);
+let lastSession='';
+function sessionTick(){
+ if(document.hidden)return;
+ const signature=keys.map(i=>scopeSession(registry[i][0]).text).join('|');
+ if(lastSession===signature)return;
+ lastSession=signature;
+ sessionPanel();
+ if(D[k] && keys.every(i=>D[i]?.m)){marketList();mobileMarkets()}
+}
+sessionTick();
+document.addEventListener('visibilitychange',sessionTick);
+setInterval(sessionTick,15000);
 refresh(true);
 new ResizeObserver(()=>chart()).observe($('plot'));
 

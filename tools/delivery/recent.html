@@ -1,10 +1,14 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AURUM · $symbol · Market monitor</title><link rel="stylesheet" href="recent.css?v=indexlevels1"><script src="delivery.js?v=mon1" defer></script><script src="recent.js?v=indexlevels2" defer></script>
+<title>AURUM · $symbol · Market monitor</title><link rel="stylesheet" href="recent.css?v=scope2412a"><script src="delivery.js?v=mon1" defer></script><script src="recent.js?v=scope2412a" defer></script>
 </head>
 <body data-key="$key" data-symbol="$symbol">
 <header class="top"><div class="brand"><svg viewBox="0 0 40 36" fill="none" aria-hidden="true"><path d="M1 32 19 2l4 7L9 32Z" fill="#f1cf90"/><path d="M13 32 25 12l14 20h-9l-5-8-5 8Z" fill="#cc9f57"/></svg>AURUM</div><nav class="tabs" id="tabs"></nav><div class="asof row" id="asof" role="status">Checking publication…</div><button id="refresh" class="outline">Check for updates</button></header>
-<main><div id="notice" class="alert" role="status">Loading verified market data…</div><section id="monitor" hidden><div class="mobile" id="mobileMarkets">
+<main><details id="scopeSession" class="panel">
+<summary>Scope Markets sessions in EAT</summary>
+<p id="scopeNote"></p><div id="scopeRows"></div>
+<a href="https://www.scopemarkets.co.ke/en/education/holiday-calendar" target="_blank" rel="noopener noreferrer">Scope Markets holiday calendar &#8599;</a>
+</details><div id="notice" class="alert" role="status">Loading verified market data…</div><section id="monitor" hidden><div class="mobile" id="mobileMarkets">
  <div class="market-filters" role="group" aria-label="Filter instruments">
   <button type="button" id="mobAll" aria-controls="mob" aria-pressed="true">All <span id="mobTotal"></span></button>
   <button type="button" id="mobWatches" aria-controls="mob" aria-pressed="false">Watches <span id="mobCount"></span></button>
