@@ -167,7 +167,7 @@ async function refresh(force=false,closing=false){
   const latest=Math.max(...Object.values(next).map(d=>Date.parse(d.t)).filter(Number.isFinite));
   if(!Number.isFinite(latest)||latest<revisionTime)throw Error('Older publication');
   const previous=activeRef?(sel>0?watch()?.at:null):Number(requested.get('watch'));
-  summaries.goldH4=envelope.goldH4;summaries.nasT15=envelope.nas100T15;summaries.gold=envelope.goldLevels;summaries.xagusd=envelope.silverLevels;for(const id of indexKeys)summaries[id]=envelope.indexLevels?.[id]; Object.assign(D,next);activeRef=pin;failed=false;revisionTime=latest;
+  summaries.goldH4=envelope.goldH4;summaries.nasT15=envelope.nas100T15;summaries.indexT15=envelope.indexT15;summaries.gold=envelope.goldLevels;summaries.xagusd=envelope.silverLevels;for(const id of indexKeys)summaries[id]=envelope.indexLevels?.[id]; Object.assign(D,next);activeRef=pin;failed=false;revisionTime=latest;
   feedWarning('');
   sel=Math.max(0,D[k].m.watches.findIndex(w=>w.at===previous));
   log=collect();
@@ -508,7 +508,31 @@ function nasT15Panel() {
  }
 }
 
+function indexT15Panel(){
+ const el=$('indexT15'), symbol=registry[k][0]+'.pro', data=summaries.indexT15?.[symbol];
+ el.hidden=!data;
+ if(!data)return;
+ const h=document.createElement('h2');h.textContent=symbol+' H4 · Original T15';el.replaceChildren(h);
+ const line=(node,v)=>{const p=document.createElement('p');p.textContent=v;node.append(p);};
+ if(!data.checked){line(el,'Recorder unavailable');return;}
+ line(el,(Date.now()-Date.parse(data.checked)>25*60000?'Stale snapshot · ':'')+
+     'M15 close '+data.candle+' broker · Coverage events '+data.coverage);
+ if(!data.rows.length)line(el,'Awaiting first H4 crossing since activation.');
+ for(const [i,r] of data.rows.entries()){
+  const d=document.createElement('details'),s=document.createElement('summary');d.open=i===0;
+  s.textContent=r.side+' · '+r.t0+' broker · '+r.status;d.append(s);
+  line(d,'Decision · '+(r.T15?r.T15+' broker':r.status==='open'?'Pending':'No confirmation'));
+  line(d,'Origin '+r.origin.toFixed(2)+' · H4 ATR '+r.atr.toFixed(2)+' · Target '+r.target_price.toFixed(2));
+  if(r.T15)line(d,'Observed '+r.T15_observed_utc+' · Target already touched: '+(r.already_touched?'yes':'no'));
+  line(d,'First target candle · '+(r.target?r.target+' broker':r.status==='open'?'Pending':'No recorded touch'));
+  if(r.end)line(d,'End · '+r.end+' broker');
+  if(r.reason)line(d,r.reason);
+  el.append(d);
+ }
+}
+
 function render(){
+ indexT15Panel();
  nasT15Panel();
  goldH4Panel();
  let d=D[k],w=watch(),a=w?.events.find(x=>x.tier),ws=d.m.watches,filename=k==='gold'?'index':k;
