@@ -94,11 +94,11 @@ def main():
         raise ValueError("Unknown chart context format")
     assets = [a for a in registry["assets"] if a["status"] == "published"]
     paused = {a["symbol"].split(".")[0].lower() for a in registry["assets"] if a["status"] == "paused"}
-    if len(assets) != 22 or len(paused) != 6:
+    if len(assets) != 15 or len(paused) != 13:
         raise ValueError("Unexpected dashboard scope")
     # Exclude paused routes and data from dist only. Shared styles and archived sources stay intact.
     for path in OUTPUT.iterdir():
-        if path.is_file() and path.stem.split("-")[0] in paused and path.suffix in (".html", ".json", ".js"):
+        if path.is_file() and (path.stem.split("-")[0] in paused or path.stem == "fx-h1-pairs") and path.suffix in (".html", ".json", ".js"):
             path.unlink()
     # Explicitly supersede earlier static pages retained by edge caches.
     retired = ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
@@ -170,7 +170,7 @@ def main():
         # A base URL keeps existing scripts, downloads and dataset links at their original paths.
         original = re.sub(r"<head(\s[^>]*)?>", lambda m: m[0] + f'<base href="../"><link rel="stylesheet" href="signals.css?v=sig1"><script src="signals.js?v=sig1" defer></script><script src="delivery.js?v=sig1" data-market="{key}" defer></script>', original, count=1, flags=re.I)
         original = re.sub(r'src="([\w-]+\.js)(?:\?[^"]*)?"', r'src="\1?v=sig1"', original)
-        original = original.replace("aurum-ui-v1.js?v=sig1", "aurum-ui-v1.js?v=scope22").replace("signals.js?v=sig1", "signals.js?v=idx5v1")
+        original = original.replace("aurum-ui-v1.js?v=sig1", "aurum-ui-v1.js?v=scope15fxpause1").replace("signals.js?v=sig1", "signals.js?v=idx5v1")
         (history / page).write_text(original, encoding="utf-8")
         (OUTPUT / page).write_text(template.substitute(
             symbol=escape(symbol), key=escape(key), label=escape(asset["model_label"]),

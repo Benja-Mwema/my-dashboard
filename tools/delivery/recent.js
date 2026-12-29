@@ -162,7 +162,7 @@ async function refresh(force=false,closing=false){
   }
   const resp=await liveGet('live/gold.json',Math.floor(Date.now()/60000),null,pin);
   const envelope=await resp.json(), data=envelope.monitor;
-  if(data?.version!==1 || keys.length!==22 || !nativeKeys.every(key=>registry[key]))throw Error('Missing publication');
+  if(data?.version!==1 || keys.length!==15 || !keys.every(key=>data.markets?.[key]) || !nativeKeys.every(key=>registry[key]))throw Error('Missing publication');
   const next=Object.fromEntries(keys.map(key=>[key,validate(key,data.markets[key])]));
   const latest=Math.max(...Object.values(next).map(d=>Date.parse(d.t)).filter(Number.isFinite));
   if(!Number.isFinite(latest)||latest<revisionTime)throw Error('Older publication');
@@ -294,7 +294,7 @@ function marketList(){
  return `<button data-market="${i}" class="instrument ${i===k?'on':''}"><div><b>${d.s}</b><span class="${gaps(d).length?'gold':age?age.color:w?w.side:'muted'}">${sub}</span></div>${spark(d)}<div><b>${fmt(d.b,d.s)}</b><span class="${shade(d)}">${pct(d)}</span></div></button>`
  }).join('')||'<p class="empty">No matches. Try another symbol or filter.</p>';
 }
-const nativeKeys=['xagusd','audjpy','sp500','uk100','aex25','esp35','esx50','hsi50','smi20'];
+const nativeKeys=['xagusd','sp500','uk100','aex25','esp35','esx50','hsi50','smi20'];
 function nativePanel(d){
  const market=k==='xagusd'?'Silver':d.s;
  const z=d.structure;
