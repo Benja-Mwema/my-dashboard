@@ -167,7 +167,7 @@ async function refresh(force=false,closing=false){
   const latest=Math.max(...Object.values(next).map(d=>Date.parse(d.t)).filter(Number.isFinite));
   if(!Number.isFinite(latest)||latest<revisionTime)throw Error('Older publication');
   const previous=activeRef?(sel>0?watch()?.at:null):Number(requested.get('watch'));
-  summaries.goldH4=envelope.goldH4;summaries.gold=envelope.goldLevels;summaries.xagusd=envelope.silverLevels;for(const id of indexKeys)summaries[id]=envelope.indexLevels?.[id]; Object.assign(D,next);activeRef=pin;failed=false;revisionTime=latest;
+  summaries.goldH4=envelope.goldH4;summaries.nasT15=envelope.nas100T15;summaries.gold=envelope.goldLevels;summaries.xagusd=envelope.silverLevels;for(const id of indexKeys)summaries[id]=envelope.indexLevels?.[id]; Object.assign(D,next);activeRef=pin;failed=false;revisionTime=latest;
   feedWarning('');
   sel=Math.max(0,D[k].m.watches.findIndex(w=>w.at===previous));
   log=collect();
@@ -476,7 +476,40 @@ function goldH4Panel() {
  }
 }
 
+function nasT15Panel() {
+ const panel=$('nasT15');
+ panel.hidden=k!=='nas100';
+ if(panel.hidden)return;
+ const title=document.createElement('h2');
+ title.textContent='NAS100 H4 · Original T15';
+ panel.replaceChildren(title);
+ const text=(parent,value)=>{
+   const p=document.createElement('p');p.textContent=value;parent.append(p);
+ };
+ const data=summaries.nasT15;
+ if(!data?.checked){text(panel,'Recorder unavailable');return;}
+ const stale=Date.now()-Date.parse(data.checked)>25*60000;
+ text(panel,(stale?'Stale snapshot · ':'')+'M15 close '+data.candle+' broker · '+data.model);
+ if(!data.rows.length)text(panel,'Awaiting an H4 crossing.');
+ for(const [i,r] of data.rows.entries()){
+   const detail=document.createElement('details'),label=document.createElement('summary');
+   detail.open=i===0;
+   label.textContent=r.side+' · '+r.origin+' broker · '+(r.inherited?'Prior confirmation':r.end?'Resolved':r.decision?'Confirmed':'Awaiting T15');
+   detail.append(label);
+   text(detail,'T15 decision · '+(r.decision?r.decision+' broker':r.end?'No confirmation':'Pending'));
+   if(r.observed)text(detail,'First observed · '+r.observed+(r.latest?'':' · Recorded after a later candle'));
+   if(r.inherited)text(detail,'This confirmation predates the forward journal.');
+   if(Number.isFinite(r.target)){
+     text(detail,'Origin '+r.price.toFixed(2)+' · H4 ATR '+r.atr.toFixed(2)+' · Target '+r.target.toFixed(2));
+     text(detail,'First target M15 candle · '+(r.first_touch?r.first_touch+' broker':r.end?'No touch recorded':'Pending'));
+   }
+   if(r.end)text(detail,'Crossing ended · '+r.end+' broker');
+   panel.append(detail);
+ }
+}
+
 function render(){
+ nasT15Panel();
  goldH4Panel();
  let d=D[k],w=watch(),a=w?.events.find(x=>x.tier),ws=d.m.watches,filename=k==='gold'?'index':k;
  sessionPanel();mobileMarkets();marketList();applyLevelLayout();
