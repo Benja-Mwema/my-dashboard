@@ -167,7 +167,7 @@ async function refresh(force=false,closing=false){
   const latest=Math.max(...Object.values(next).map(d=>Date.parse(d.t)).filter(Number.isFinite));
   if(!Number.isFinite(latest)||latest<revisionTime)throw Error('Older publication');
   const previous=activeRef?(sel>0?watch()?.at:null):Number(requested.get('watch'));
-  summaries.gold=envelope.goldLevels;summaries.xagusd=envelope.silverLevels;for(const id of indexKeys)summaries[id]=envelope.indexLevels?.[id]; Object.assign(D,next);activeRef=pin;failed=false;revisionTime=latest;
+  summaries.goldH4=envelope.goldH4;summaries.gold=envelope.goldLevels;summaries.xagusd=envelope.silverLevels;for(const id of indexKeys)summaries[id]=envelope.indexLevels?.[id]; Object.assign(D,next);activeRef=pin;failed=false;revisionTime=latest;
   feedWarning('');
   sel=Math.max(0,D[k].m.watches.findIndex(w=>w.at===previous));
   log=collect();
@@ -435,7 +435,49 @@ function levelCard(d){
  }
  $('hero').append(box);
 }
+function goldH4Panel() {
+ const panel = $('goldH4');
+ panel.hidden = k !== 'gold';
+ if (panel.hidden) return;
+ const data = summaries.goldH4;
+ const row = (title, value) => {
+   const p = document.createElement('p'), label = document.createElement('strong');
+   label.textContent = title + ' ';
+   p.append(label, document.createTextNode(value));
+   return p;
+ };
+ const heading = document.createElement('h2');
+ heading.textContent = 'Gold H4 · GT11 and GT37';
+ panel.replaceChildren(heading);
+ if (!data?.checked) { panel.append(row('Status', 'Recorder unavailable')); return; }
+ const old = Date.now() - Date.parse(data.checked) > 25 * 60000;
+ panel.append(row(old ? 'Stale snapshot' : 'Recorder', data.health),
+   row('Last verified M15 close', data.candle + ' broker'),
+   row('Heartbeat', data.checked + ' · Coverage events ' + data.coverage));
+ if (!data.legs.length) { panel.append(row('Awaiting crossing', 'No confirmed H4 crossing since activation.')); return; }
+ for (const [index, leg] of data.legs.entries()) {
+   const card = document.createElement('details'), title = document.createElement('summary');
+   card.open = index === 0;
+   title.textContent = leg.side + ' · ' + leg.t0 + ' broker · ' + leg.status;
+   card.append(title, row('Origin', leg.origin.toFixed(2) + ' · H4 ATR ' + leg.atr.toFixed(2) + ' · Target ' + leg.level.toFixed(2)));
+   for (const model of ['GT11','GT37']) {
+     let detail = leg.grades[model];
+     if (leg[model]) detail += ' · ' + leg[model] + ' broker · Observed ' + leg[model+'_observed_utc'] +
+       ' · Target touched at observation: ' + (leg[model+'_already_touched'] ? 'yes' : 'no');
+     card.append(row(model, detail));
+   }
+   if (leg.difference !== null) card.append(row('Decision times', leg.difference === 0 ? 'Simultaneous' :
+     (leg.difference > 0 ? 'GT37' : 'GT11') + ' led by ' + Math.abs(leg.difference) + ' min'));
+   card.append(row('First target M15 candle',leg.target ? leg.target + ' broker' : ({open:'Pending',resolved:'No touch',excluded:'Excluded'}[leg.status])));
+   if (leg.end) card.append(row('End',leg.end + ' broker'));
+   if (leg.status === 'resolved') card.append(row('Final comparison','Additional timely '+leg.side+'s: '+Number(leg.additional)+' · Additional false alerts: '+Number(leg.new_false)));
+   if (leg.reason) card.append(row('Reason',leg.reason));
+   panel.append(card);
+ }
+}
+
 function render(){
+ goldH4Panel();
  let d=D[k],w=watch(),a=w?.events.find(x=>x.tier),ws=d.m.watches,filename=k==='gold'?'index':k;
  sessionPanel();mobileMarkets();marketList();applyLevelLayout();
  if(showingLevels())return;
