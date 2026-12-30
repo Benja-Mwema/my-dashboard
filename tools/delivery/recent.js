@@ -167,7 +167,7 @@ async function refresh(force=false,closing=false){
   const latest=Math.max(...Object.values(next).map(d=>Date.parse(d.t)).filter(Number.isFinite));
   if(!Number.isFinite(latest)||latest<revisionTime)throw Error('Older publication');
   const previous=activeRef?(sel>0?watch()?.at:null):Number(requested.get('watch'));
-  summaries.goldH4=envelope.goldH4;summaries.nasT15=envelope.nas100T15;summaries.indexT15=envelope.indexT15;summaries.gold=envelope.goldLevels;summaries.xagusd=envelope.silverLevels;for(const id of indexKeys)summaries[id]=envelope.indexLevels?.[id]; Object.assign(D,next);activeRef=pin;failed=false;revisionTime=latest;
+  summaries.goldClose=envelope.goldClose;summaries.goldH4=envelope.goldH4;summaries.nasT15=envelope.nas100T15;summaries.indexT15=envelope.indexT15;summaries.gold=envelope.goldLevels;summaries.xagusd=envelope.silverLevels;for(const id of indexKeys)summaries[id]=envelope.indexLevels?.[id]; Object.assign(D,next);activeRef=pin;failed=false;revisionTime=latest;
   feedWarning('');
   sel=Math.max(0,D[k].m.watches.findIndex(w=>w.at===previous));
   log=collect();
@@ -435,6 +435,60 @@ function levelCard(d){
  }
  $('hero').append(box);
 }
+// A read-only numerical projection from the same pinned gold publication.
+function goldClosePanel(){
+ const host=$('goldClose');
+ if(!host)return;
+ host.hidden=k!=='gold';
+ if(host.hidden)return;
+ const d=summaries.goldClose,now=Date.now()/1000;
+ const note=message=>{
+   host.innerHTML='<div class="gc-head"><h2>Gold · H1 &amp; H4 close forecast</h2><span class="gc-note"></span></div>';
+   host.querySelector('.gc-note').textContent=message;
+ };
+ try{
+   if(scopeSession('XAUUSD').closed)return note('Market closed · Waiting for the next M15 close');
+   const known=d?.v===1&&d.at===summaries.gold?.at&&d.close===summaries.gold?.close
+       &&[7200,10800].includes(d.offset)&&Number.isInteger(d.at)&&d.at%900===0&&Number.isFinite(d.close);
+   if(!known)return note('Waiting for verified M15 prices');
+   const ageSec=now-d.at,at=broker(d.at+d.offset);
+   if(ageSec< -60||ageSec>=1500)return note('Last checkpoint '+at+' broker · Forecast expired');
+   const old=ageSec>=900||failed;
+   const time=u=>new Date((u+d.offset)*1000).toISOString().slice(11,16);
+   const price=v=>fmt(v,'XAUUSD');
+   const pct=v=>v.toFixed(1)+'%';
+   const card=(name,len)=>{
+     const a=d[name];
+     if(!a||![a.open,a.end,a.up,a.mid,a.low,a.high].every(Number.isFinite)||
+        a.open<=0||a.up<0||a.up>100||a.low>a.mid||a.mid>a.high||a.end<=d.at||a.end>d.at+len||
+        (a.end+d.offset)%len!==0)throw Error('Bad forecast');
+     const title='<b>'+name+'</b> <span>'+time(a.end-len)+'–'+time(a.end)+'</span>';
+     if(now>=a.end)return '<div class="gc-card"><div class="gc-top">'+title+'</div><div class="gc-note">Candle ended · Waiting for the next update</div></div>';
+     const conf=Math.max(a.up,100-a.up),up=a.up>=50;
+     const word=conf<60?'Wait':(conf<75?'Lean ':'Stronger ')+(up?'above':'below');
+     const cls=conf<60?'gold':(up?'up':'down');
+     const next=!old&&a.end>d.at+900&&Number.isFinite(a.below)&&Number.isFinite(a.above)&&a.above>a.below?
+       'At '+time(d.at+900)+' · Below '+price(a.below)+' or above '+price(a.above):
+       old?'Waiting for fresh M15 prices':'Next M15 close completes '+name;
+     return '<div class="gc-card"><div class="gc-top">'+title+'<strong class="'+cls+'">'+word+'</strong></div>'+
+       '<div class="gc-prob"><span class="up">Above '+pct(a.up)+'</span><span class="down">Below '+pct(100-a.up)+'</span></div>'+
+       '<div class="gc-line"><i style="width:'+a.up+'%"></i></div>'+
+       '<div class="gc-stats"><span>Open <b>'+price(a.open)+'</b></span><span>Median close <b>'+price(a.mid)+'</b></span></div>'+
+       '<div class="gc-range">80% range <b>'+price(a.low)+' – '+price(a.high)+'</b></div>'+
+       '<div class="gc-next">'+next+'</div></div>';
+   };
+   const expanded=host.querySelector('details')?.open;
+   host.innerHTML='<div class="gc-head"><h2>Gold · H1 &amp; H4 close forecast</h2>'+
+    '<div class="gc-stamp">'+(old?'<strong class="gold">Previous checkpoint · Updating</strong> · ':'')+
+     'M15 closed '+at+' broker · <b>'+price(d.close)+'</b></div></div>'+
+    '<div class="gc-grid">'+card('H1',3600)+card('H4',14400)+'</div>'+
+    '<details class="gc-info"'+(expanded?' open':'')+'><summary>How to read the forecast and next 75% levels</summary>'+
+    '<p>Above and below refer to each candle’s own open. Price can reverse from here and still close on that side. This panel always follows the latest publication, even when the chart is in replay.</p>'+
+    '<p>Wait means below 60% confidence. Lean starts at 60% and Stronger at 75%. The next M15 levels estimate where a close could reach 75% if volatility stays unchanged. All times here use the broker clock.</p>'+
+    '<p>The model uses same-time price changes from 2022–2025 scaled by 32 completed M15 ranges. The range spans the estimated 10th to 90th percentile of closing prices. It is independent of GT11, GT37 and entry alerts.</p></details>';
+ }catch{note('Forecast unavailable · Check the next publication')}
+}
+
 function goldH4Panel() {
  const panel = $('goldH4');
  panel.hidden = k !== 'gold';
@@ -534,6 +588,7 @@ function indexT15Panel(){
 function render(){
  indexT15Panel();
  nasT15Panel();
+ goldClosePanel();
  goldH4Panel();
  let d=D[k],w=watch(),a=w?.events.find(x=>x.tier),ws=d.m.watches,filename=k==='gold'?'index':k;
  sessionPanel();mobileMarkets();marketList();applyLevelLayout();
@@ -651,7 +706,7 @@ setInterval(()=>refresh(),api.interval);
  // The market data is published several minutes after each M15 boundary.
  // When a level chart is visible, check for the next revision without reloading its chart unnecessarily.
  setInterval(()=>{
-  if(!showingLevels()||document.hidden||busy||!activeRef)return;
+  if(!showingLevels()&&!(k==='gold'&&tab==='Monitor')||document.hidden||busy||!activeRef)return;
   if((!summaries[k]||Date.now()-summaries[k].at*1000>=900000)&&Date.now()-lastCheck>=59000)refresh(false,true);
  },60000);
 setInterval(()=>{
@@ -662,6 +717,7 @@ setInterval(()=>{
 setInterval(()=>{if(!document.hidden&&activeRef&&age(revisionTime))stamp()},60000);
 let lastSession='';
 function sessionTick(){
+ if(k==='gold'&&!document.hidden&&activeRef&&tab==='Monitor')goldClosePanel();
  if(document.hidden)return;
  const signature=keys.map(i=>scopeSession(registry[i][0]).text).join('|');
  if(lastSession===signature)return;
