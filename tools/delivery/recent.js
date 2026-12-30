@@ -167,7 +167,7 @@ async function refresh(force=false,closing=false){
   const latest=Math.max(...Object.values(next).map(d=>Date.parse(d.t)).filter(Number.isFinite));
   if(!Number.isFinite(latest)||latest<revisionTime)throw Error('Older publication');
   const previous=activeRef?(sel>0?watch()?.at:null):Number(requested.get('watch'));
-  summaries.goldClose=envelope.goldClose;summaries.goldH4=envelope.goldH4;summaries.nasT15=envelope.nas100T15;summaries.indexT15=envelope.indexT15;summaries.gold=envelope.goldLevels;summaries.xagusd=envelope.silverLevels;for(const id of indexKeys)summaries[id]=envelope.indexLevels?.[id]; Object.assign(D,next);activeRef=pin;failed=false;revisionTime=latest;
+  summaries.goldAccuracy=envelope.goldAccuracy;summaries.goldClose=envelope.goldClose;summaries.goldH4=envelope.goldH4;summaries.nasT15=envelope.nas100T15;summaries.indexT15=envelope.indexT15;summaries.gold=envelope.goldLevels;summaries.xagusd=envelope.silverLevels;for(const id of indexKeys)summaries[id]=envelope.indexLevels?.[id]; Object.assign(D,next);activeRef=pin;failed=false;revisionTime=latest;
   feedWarning('');
   sel=Math.max(0,D[k].m.watches.findIndex(w=>w.at===previous));
   log=collect();
@@ -489,6 +489,92 @@ function goldClosePanel(){
  }catch{note('Forecast unavailable · Check the next publication')}
 }
 
+// The two data sources never share a denominator. Fixed historical check of the v1 model.
+const goldReplay2026={"H1":{"cells":[[3081,6128,0],[1633,2968,0],[1683,2599,0],[1724,2452,0],[4031,4554,0],[4004,4470,0]],"bars":5857,"pending":0,"check":0,"flat":8,"tie":1,"late":0},"H4":{"cells":[[1885,3704,0],[1500,2634,0],[1946,2942,0],[1982,2838,0],[5058,5591,0],[4928,5443,0]],"bars":1527,"pending":0,"check":0,"flat":0,"tie":0,"late":0}};
+let accuracyHistory=false;
+function goldAccuracyPanel(){
+ const box=$('goldAccuracy');
+ if(!box)return;
+ box.hidden=k!=='gold';
+ if(box.hidden)return;
+ const live=summaries.goldAccuracy, hist=accuracyHistory, data=hist?goldReplay2026:live;
+ const num=x=>Number.isSafeInteger(x)&&x>=0?x.toLocaleString('en-US'):'—';
+ const date=t=>broker(t).slice(0,6)+' '+new Date(t*1000).getUTCFullYear()+' '+broker(t).slice(-5);
+ const valid=live?.v===1&&live.n>0&&Number.isFinite(live.last)&&Number.isFinite(live.first);
+ const latest=valid?date(live.last):'';
+ const choice=box.querySelector('details')?.open;
+ const scroll=box.querySelector('.ga-log')?.scrollTop||0;
+ const mode=hist?'replay':'live';
+ const stamp=activeRef+'/'+mode+'/'+String(failed)+'/'+String(live?.last);
+ if(box.dataset.stamp===stamp&&activeRef!=='main')return;
+ const banner=hist?'Historical replay only · 02 Jan – 29 Dec 2026':
+    valid?num(live.n)+' M15 checkpoints · '+date(live.first)+' – '+latest+' broker':'Awaiting the first published M15 forecast';
+ const header='<div class="ga-head"><h2>Close forecast accuracy</h2><div class="ga-switch" role="group" aria-label="Accuracy source">'+
+   '<button type="button" data-ga="live" aria-pressed="'+!hist+'">Live record</button>'+
+   '<button type="button" data-ga="replay" aria-pressed="'+hist+'">2026 replay</button></div></div>'+
+   '<div class="ga-meta'+(hist?' gold':'')+'">'+banner+(failed&&!hist?' · Update delayed':'')+'</div>';
+ const cell=([good,n,pending])=>{
+   if(![good,n,pending].every(x=>Number.isSafeInteger(x)&&x>=0)||good>n)throw Error('Bad counts');
+   return '<td><b>'+(n?(good*100/n).toFixed(1)+'%':'—')+'</b>'+
+     (n?'<small>'+num(good)+' / '+num(n)+'</small>':'')+
+     (pending?'<small class="gold">'+num(pending)+' pending</small>':'')+'</td>';
+ };
+ const labels=[['Wait','50–<60%'],['Lean','60–<75%'],['Stronger','75–100%']];
+ const panel=tf=>{
+   const d=data[tf], c=d.cells;
+   if(c.length!==6)throw Error('Missing bands');
+   const sums=[0,1].map(s=>[0,1,2].map(i=>c[s][i]+c[s+2][i]+c[s+4][i]));
+   const total=sums[0][1]+sums[1][1];
+   const other=[['flat','flat'],['tie','50/50'],['late','late'],['check','unverified']].filter(([id])=>d[id]).map(([id,name])=>num(d[id])+' '+name);
+   const notes=[num(total)+' scored',num(d.bars)+' distinct '+(d.bars===1?'candle':'candles'),...(!hist?[num(d.pending)+' pending']:[]),...other];
+   return '<div class="ga-card"><h3>'+tf+'</h3><div class="ga-meta">'+notes.join(' · ')+'</div>'+
+    '<table aria-label="'+tf+' accuracy by confidence"><thead><tr><th scope="col">Confidence</th><th scope="col" class="up">BUY</th><th scope="col" class="down">SELL</th></tr></thead><tbody>'+
+    labels.map(([tag,r],i)=>'<tr><th scope="row">'+tag+'<small>'+r.replace('<','&lt;')+'</small></th>'+cell(c[i*2])+cell(c[i*2+1])+'</tr>').join('')+
+    '</tbody><tfoot><tr><th scope="row">All levels</th>'+sums.map(cell).join('')+'</tr></tfoot></table></div>';
+ };
+ const recent=()=>{
+   const status={hit:'Correct',miss:'Wrong',pending:'Pending',late:'Late',tie:'50/50',flat:'Flat',check:'Unverified'};
+   const side=sign=>sign===0?'Even':sign>0?'<b class="up">BUY</b>':'<b class="down">SELL</b>';
+   const money=x=>fmt(x,'XAUUSD');
+   const row=([end,op,up,mid,close,code],tf)=>{
+     if(!Object.hasOwn(status,code)||![end,op,up,mid].every(Number.isFinite))throw Error('Invalid record');
+     const result=close==null?'—':money(close)+' '+(close===op?'Flat':side(close-op));
+     const conf=Math.max(up,100-up);
+     const fixed=conf!==50&&conf<50.05||conf<60&&conf>59.95||conf<75&&conf>74.95?4:1;
+     const pct=conf.toFixed(fixed)+'%';
+     return '<div class="ga-line"><div><b>'+tf+' · '+broker(end).slice(-5)+'</b><small>Open '+money(op)+'</small></div>'+
+       '<div>'+side(up-50)+' '+pct+'<small>Median '+money(mid)+'</small></div>'+
+       '<div><b class="'+(code==='hit'?'up':code==='miss'?'down':'')+'">'+status[code]+'</b><small>Close '+result+'</small></div></div>';
+   };
+   return '<details'+(choice?' open':'')+'><summary>Forecasts and actual closes · Latest '+num(live.recent.length)+' M15 checkpoints</summary>'+
+     '<div class="ga-log" tabindex="0" aria-label="Most recent forecasts">'+live.recent.map(([t,h1,h4])=>
+     '<div class="ga-item"><div class="ga-date">'+date(t)+' broker</div>'+row(h1,'H1')+row(h4,'H4')+'</div>').join('')+'</div></details>';
+ };
+ try{
+   let body='';
+   if(hist||valid){
+     body='<div class="ga-grid">'+panel('H1')+panel('H4')+'</div>'+
+       '<p>Accuracy = correct / scored forecasts. BUY means above the candle’s open and SELL means below. Each M15 update counts separately, so several forecasts can share one close.</p>'+
+       '<p>Wait shows the more likely side below 60%. Bands use unrounded probabilities. Pending, flat, 50/50, late and unverified results are excluded.</p>'+
+       (hist?'<p>Simulated with the same model on complete candles. Includes rollover forecasts and excludes session openings without a just-closed M15.</p>':
+       (live.conflicts?'<p class="gold">'+num(live.conflicts)+' revisions ignored. First published values retained.</p>':'')+recent());
+   }
+   box.innerHTML=header+body;
+   if(choice&&box.querySelector('.ga-log'))box.querySelector('.ga-log').scrollTop=scroll;
+   box.dataset.stamp=stamp;
+ }catch{box.innerHTML=header+'<p>Accuracy unavailable for this publication.</p>'}
+ box.onclick=e=>{
+   const btn=e.target.closest('button[data-ga]');
+   if(!btn)return;
+   const old=accuracyHistory;
+   accuracyHistory=btn.dataset.ga==='replay';
+   if(accuracyHistory!==old){
+     goldAccuracyPanel();
+     box.querySelector('button[aria-pressed="true"]')?.focus({preventScroll:true});
+   }
+ };
+}
+
 function goldH4Panel() {
  const panel = $('goldH4');
  panel.hidden = k !== 'gold';
@@ -589,6 +675,7 @@ function render(){
  indexT15Panel();
  nasT15Panel();
  goldClosePanel();
+ goldAccuracyPanel();
  goldH4Panel();
  let d=D[k],w=watch(),a=w?.events.find(x=>x.tier),ws=d.m.watches,filename=k==='gold'?'index':k;
  sessionPanel();mobileMarkets();marketList();applyLevelLayout();
