@@ -167,7 +167,7 @@ async function refresh(force=false,closing=false){
   const latest=Math.max(...Object.values(next).map(d=>Date.parse(d.t)).filter(Number.isFinite));
   if(!Number.isFinite(latest)||latest<revisionTime)throw Error('Older publication');
   const previous=activeRef?(sel>0?watch()?.at:null):Number(requested.get('watch'));
-  summaries.goldAccuracy=envelope.goldAccuracy;summaries.goldClose=envelope.goldClose;summaries.goldH4=envelope.goldH4;summaries.nasT15=envelope.nas100T15;summaries.indexT15=envelope.indexT15;summaries.gold=envelope.goldLevels;summaries.xagusd=envelope.silverLevels;for(const id of indexKeys)summaries[id]=envelope.indexLevels?.[id]; Object.assign(D,next);activeRef=pin;failed=false;revisionTime=latest;
+  marketRecords=new Map();summaries.goldAccuracy=envelope.goldAccuracy;summaries.goldClose=envelope.goldClose;summaries.goldH4=envelope.goldH4;summaries.nasT15=envelope.nas100T15;summaries.indexT15=envelope.indexT15;summaries.gold=envelope.goldLevels;summaries.xagusd=envelope.silverLevels;for(const id of indexKeys)summaries[id]=envelope.indexLevels?.[id]; Object.assign(D,next);activeRef=pin;failed=false;revisionTime=latest;
   feedWarning('');
   sel=Math.max(0,D[k].m.watches.findIndex(w=>w.at===previous));
   log=collect();
@@ -435,27 +435,50 @@ function levelCard(d){
  }
  $('hero').append(box);
 }
-// A read-only numerical projection from the same pinned gold publication.
+// Fetch only the selected instrument, pinned to the same publication as its M15 summary.
+let marketRecords=new Map();
+function selectedRecord(){
+ return k==='gold'?{forecast:summaries.goldClose,accuracy:summaries.goldAccuracy,replay:goldReplay2026}:marketRecords.get(k);
+}
+function loadRecord(){
+ const id=k,ref=activeRef,cache=marketRecords;
+ if(!hasLevels(id)||id==='gold'||!ref||cache.has(id))return;
+ cache.set(id,{loading:true});
+ (async()=>{
+  try{
+   const doc=await (await liveGet('live/'+id+'.json',Math.floor(Date.now()/60000),null,ref)).json();
+   const item=doc.closeRecord,symbol=registry[id][0];
+   if(doc.meta?.symbol!==symbol+'.pro'||item?.symbol!==symbol||item.v!==1||item.accuracy?.v!==1||!item.replay?.H1||!item.replay?.H4)throw Error('Unverified market record');
+   if(item.forecast&&(item.forecast.at!==summaries[id]?.at||item.forecast.close!==summaries[id]?.close||summaries[id]?.symbol!==doc.meta.symbol))throw Error('M15 mismatch');
+   cache.set(id,item);
+  }catch{cache.set(id,{unavailable:true})}
+  if(cache===marketRecords&&ref===activeRef&&id===k&&tab==='Monitor'){
+   goldClosePanel();goldAccuracyPanel();
+  }
+ })();
+}
 function goldClosePanel(){
  const host=$('goldClose');
  if(!host)return;
- host.hidden=k!=='gold';
+ host.hidden=!hasLevels(k);
  if(host.hidden)return;
- const d=summaries.goldClose,now=Date.now()/1000;
+ const record=selectedRecord(),symbol=registry[k][0],titleName=levelSpecs[k].name,d=record?.forecast,now=Date.now()/1000;
  const note=message=>{
-   host.innerHTML='<div class="gc-head"><h2>Gold · H1 &amp; H4 close forecast</h2><span class="gc-note"></span></div>';
+   host.innerHTML='<div class="gc-head"><h2>'+titleName+' · H1 &amp; H4 close forecast</h2><span class="gc-note"></span></div>';
    host.querySelector('.gc-note').textContent=message;
  };
  try{
-   if(scopeSession('XAUUSD').closed)return note('Market closed · Waiting for the next M15 close');
-   const known=d?.v===1&&d.at===summaries.gold?.at&&d.close===summaries.gold?.close
+   if(record?.loading)return note('Checking the current publication…');
+   if(record?.unavailable)return note('Forecast unavailable for this publication');
+   if(scopeSession(symbol).closed)return note('Market closed · Waiting for the next M15 close');
+   const known=d?.v===1&&d.at===summaries[k]?.at&&d.close===summaries[k]?.close
        &&[7200,10800].includes(d.offset)&&Number.isInteger(d.at)&&d.at%900===0&&Number.isFinite(d.close);
    if(!known)return note('Waiting for verified M15 prices');
    const ageSec=now-d.at,at=broker(d.at+d.offset);
    if(ageSec< -60||ageSec>=1500)return note('Last checkpoint '+at+' broker · Forecast expired');
    const old=ageSec>=900||failed;
    const time=u=>new Date((u+d.offset)*1000).toISOString().slice(11,16);
-   const price=v=>fmt(v,'XAUUSD');
+   const price=v=>fmt(v,symbol);
    const pct=v=>v.toFixed(1)+'%';
    const card=(name,len)=>{
      const a=d[name];
@@ -468,8 +491,8 @@ function goldClosePanel(){
      const word=conf<60?'Wait':(conf<75?'Lean ':'Stronger ')+(up?'above':'below');
      const cls=conf<60?'gold':(up?'up':'down');
      const next=!old&&a.end>d.at+900&&Number.isFinite(a.below)&&Number.isFinite(a.above)&&a.above>a.below?
-       'At '+time(d.at+900)+' · Below '+price(a.below)+' or above '+price(a.above):
-       old?'Waiting for fresh M15 prices':'Next M15 close completes '+name;
+       'Next 75% levels at '+time(d.at+900)+' · Below '+price(a.below)+' or above '+price(a.above):
+       old?'Waiting for fresh M15 prices':a.end===d.at+900?'Next M15 close completes '+name:'No level for the next quarter';
      return '<div class="gc-card"><div class="gc-top">'+title+'<strong class="'+cls+'">'+word+'</strong></div>'+
        '<div class="gc-prob"><span class="up">Above '+pct(a.up)+'</span><span class="down">Below '+pct(100-a.up)+'</span></div>'+
        '<div class="gc-line"><i style="width:'+a.up+'%"></i></div>'+
@@ -478,14 +501,14 @@ function goldClosePanel(){
        '<div class="gc-next">'+next+'</div></div>';
    };
    const expanded=host.querySelector('details')?.open;
-   host.innerHTML='<div class="gc-head"><h2>Gold · H1 &amp; H4 close forecast</h2>'+
+   host.innerHTML='<div class="gc-head"><h2>'+titleName+' · H1 &amp; H4 close forecast</h2>'+
     '<div class="gc-stamp">'+(old?'<strong class="gold">Previous checkpoint · Updating</strong> · ':'')+
      'M15 closed '+at+' broker · <b>'+price(d.close)+'</b></div></div>'+
     '<div class="gc-grid">'+card('H1',3600)+card('H4',14400)+'</div>'+
     '<details class="gc-info"'+(expanded?' open':'')+'><summary>How to read the forecast and next 75% levels</summary>'+
     '<p>Above and below refer to each candle’s own open. Price can reverse from here and still close on that side. This panel always follows the latest publication, even when the chart is in replay.</p>'+
     '<p>Wait means below 60% confidence. Lean starts at 60% and Stronger at 75%. The next M15 levels estimate where a close could reach 75% if volatility stays unchanged. All times here use the broker clock.</p>'+
-    '<p>The model uses same-time price changes from 2022–2025 scaled by 32 completed M15 ranges. The range spans the estimated 10th to 90th percentile of closing prices. It is independent of GT11, GT37 and entry alerts.</p></details>';
+    '<p>The model uses same-time price changes from '+(k==='aex25'?'Nov 2022':'2022')+'–2025 scaled by 32 completed M15 ranges. The range spans the estimated 10th to 90th percentile of closing prices. Times use nominal candle boundaries. The final quote may come earlier on a shortened session. Entry alerts remain independent.</p></details>';
  }catch{note('Forecast unavailable · Check the next publication')}
 }
 
@@ -495,9 +518,14 @@ let accuracyHistory=false;
 function goldAccuracyPanel(){
  const box=$('goldAccuracy');
  if(!box)return;
- box.hidden=k!=='gold';
+ box.hidden=!hasLevels(k);
  if(box.hidden)return;
- const live=summaries.goldAccuracy, hist=accuracyHistory, data=hist?goldReplay2026:live;
+ const rec=selectedRecord(),live=rec?.accuracy,hist=accuracyHistory,data=hist?rec?.replay:live;
+ if(!data){
+   box.textContent=rec?.unavailable?'Close forecast accuracy unavailable for this publication':'Loading close forecast accuracy…';
+   box.dataset.stamp='';box.dataset.market=k;return;
+ }
+ box.dataset.market=k;
  const num=x=>Number.isSafeInteger(x)&&x>=0?x.toLocaleString('en-US'):'—';
  const date=t=>broker(t).slice(0,6)+' '+new Date(t*1000).getUTCFullYear()+' '+broker(t).slice(-5);
  const valid=live?.v===1&&live.n>0&&Number.isFinite(live.last)&&Number.isFinite(live.first);
@@ -505,11 +533,11 @@ function goldAccuracyPanel(){
  const choice=box.querySelector('details')?.open;
  const scroll=box.querySelector('.ga-log')?.scrollTop||0;
  const mode=hist?'replay':'live';
- const stamp=activeRef+'/'+mode+'/'+String(failed)+'/'+String(live?.last);
+ const stamp=k+'/'+activeRef+'/'+mode+'/'+String(failed)+'/'+String(live?.last);
  if(box.dataset.stamp===stamp&&activeRef!=='main')return;
  const banner=hist?'Historical replay only · 02 Jan – 29 Dec 2026':
-    valid?num(live.n)+' M15 checkpoints · '+date(live.first)+' – '+latest+' broker':'Awaiting the first published M15 forecast';
- const header='<div class="ga-head"><h2>Close forecast accuracy</h2><div class="ga-switch" role="group" aria-label="Accuracy source">'+
+    valid?(live.n===1?'1 M15 checkpoint · '+latest:num(live.n)+' M15 checkpoints · '+date(live.first)+' – '+latest)+' broker':'Awaiting the first published M15 forecast';
+ const header='<div class="ga-head"><h2>'+registry[k][0]+' · Close forecast accuracy</h2><div class="ga-switch" role="group" aria-label="Accuracy source">'+
    '<button type="button" data-ga="live" aria-pressed="'+!hist+'">Live record</button>'+
    '<button type="button" data-ga="replay" aria-pressed="'+hist+'">2026 replay</button></div></div>'+
    '<div class="ga-meta'+(hist?' gold':'')+'">'+banner+(failed&&!hist?' · Update delayed':'')+'</div>';
@@ -535,7 +563,7 @@ function goldAccuracyPanel(){
  const recent=()=>{
    const status={hit:'Correct',miss:'Wrong',pending:'Pending',late:'Late',tie:'50/50',flat:'Flat',check:'Unverified'};
    const side=sign=>sign===0?'Even':sign>0?'<b class="up">BUY</b>':'<b class="down">SELL</b>';
-   const money=x=>fmt(x,'XAUUSD');
+   const money=x=>fmt(x,registry[k][0]);
    const row=([end,op,up,mid,close,code],tf)=>{
      if(!Object.hasOwn(status,code)||![end,op,up,mid].every(Number.isFinite))throw Error('Invalid record');
      const result=close==null?'—':money(close)+' '+(close===op?'Flat':side(close-op));
@@ -546,18 +574,18 @@ function goldAccuracyPanel(){
        '<div>'+side(up-50)+' '+pct+'<small>Median '+money(mid)+'</small></div>'+
        '<div><b class="'+(code==='hit'?'up':code==='miss'?'down':'')+'">'+status[code]+'</b><small>Close '+result+'</small></div></div>';
    };
-   return '<details'+(choice?' open':'')+'><summary>Forecasts and actual closes · Latest '+num(live.recent.length)+' M15 checkpoints</summary>'+
+   return '<details'+(choice?' open':'')+'><summary>Forecasts and actual closes · Latest '+num(live.recent.length)+' M15 checkpoint'+(live.recent.length===1?'':'s')+'</summary>'+
      '<div class="ga-log" tabindex="0" aria-label="Most recent forecasts">'+live.recent.map(([t,h1,h4])=>
      '<div class="ga-item"><div class="ga-date">'+date(t)+' broker</div>'+row(h1,'H1')+row(h4,'H4')+'</div>').join('')+'</div></details>';
  };
  try{
    let body='';
-   if(hist||valid){
+   if(hist||valid||live?.n===0){
      body='<div class="ga-grid">'+panel('H1')+panel('H4')+'</div>'+
-       '<p>Accuracy = correct / scored forecasts. BUY means above the candle’s open and SELL means below. Each M15 update counts separately, so several forecasts can share one close.</p>'+
+       '<p>Accuracy = correct / scored forecasts. BUY means above the candle’s open and SELL means below. Each M15 checkpoint counts once across email and dashboard. Several forecasts can share a close.</p>'+
        '<p>Wait shows the more likely side below 60%. Bands use unrounded probabilities. Pending, flat, 50/50, late and unverified results are excluded.</p>'+
        (hist?'<p>Simulated with the same model on complete candles. Includes rollover forecasts and excludes session openings without a just-closed M15.</p>':
-       (live.conflicts?'<p class="gold">'+num(live.conflicts)+' revisions ignored. First published values retained.</p>':'')+recent());
+       (live.conflicts?'<p class="gold">'+num(live.conflicts)+' revisions ignored. First published values retained.</p>':'')+(valid?recent():''));
    }
    box.innerHTML=header+body;
    if(choice&&box.querySelector('.ga-log'))box.querySelector('.ga-log').scrollTop=scroll;
@@ -674,6 +702,7 @@ function indexT15Panel(){
 function render(){
  indexT15Panel();
  nasT15Panel();
+ loadRecord();
  goldClosePanel();
  goldAccuracyPanel();
  goldH4Panel();
@@ -793,7 +822,7 @@ setInterval(()=>refresh(),api.interval);
  // The market data is published several minutes after each M15 boundary.
  // When a level chart is visible, check for the next revision without reloading its chart unnecessarily.
  setInterval(()=>{
-  if(!showingLevels()&&!(k==='gold'&&tab==='Monitor')||document.hidden||busy||!activeRef)return;
+  if(!showingLevels()&&!(hasLevels(k)&&tab==='Monitor')||document.hidden||busy||!activeRef)return;
   if((!summaries[k]||Date.now()-summaries[k].at*1000>=900000)&&Date.now()-lastCheck>=59000)refresh(false,true);
  },60000);
 setInterval(()=>{
@@ -804,7 +833,7 @@ setInterval(()=>{
 setInterval(()=>{if(!document.hidden&&activeRef&&age(revisionTime))stamp()},60000);
 let lastSession='';
 function sessionTick(){
- if(k==='gold'&&!document.hidden&&activeRef&&tab==='Monitor')goldClosePanel();
+ if(hasLevels(k)&&!document.hidden&&activeRef&&tab==='Monitor')goldClosePanel();
  if(document.hidden)return;
  const signature=keys.map(i=>scopeSession(registry[i][0]).text).join('|');
  if(lastSession===signature)return;
